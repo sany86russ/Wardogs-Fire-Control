@@ -1,5 +1,54 @@
 # WARDOGS Fire Control — release notes
 
+## 3.0.0 — Automatic map downloads, OCR and the mini card · December 14, 2026
+
+**All four maps now download automatically. The main window, mini card and clipboard stay in sync.** Version 3.0.0 also changes how OCR processes two frames and restores missing runtime components through the Windows launcher.
+
+### 🗺️ Automatic elevation maps
+
+The app checks **Bakurani, Ozeti, Zestafona and Sabatulo** at startup. When data is needed, a progress window shows the map name, download size and overall progress. The initial set of compact grids is about **6.4 MB**. Later launches fetch only missing, damaged or updated files.
+
+| Map | What changed |
+|---|---|
+| **Sabatulo** | Added its own elevation grid, main window selection and planning support. |
+| **Bakurani** | Replaced the outdated dataset. Across 87,616 sample points the old grid differed from the reference by a median of 9.58 m. |
+| **Ozeti** | Fixed rounding at the right and bottom edges, restoring 3,231 valid elevation samples. |
+| **Zestafona** | Verified grid alignment and retained support for the previously installed pack. |
+
+- The project maintains a catalog of verified versions on GitHub. Compact grids come from Wardogs Zone. The app checks file size, SHA-256, dimensions and samples before replacing a file.
+- An interrupted download leaves the working copy intact. Choose **Retry** or resume on the next launch. Installed maps work offline.
+- You still confirm the current match map. You can also import compatible WDT files, including one map at a time.
+
+### 📐 Calculations and table lookups
+
+- Preserved fractional distances until the final rounding step. Fixed cases where moving both map points by the same amount could change the last displayed digit.
+- Checked all 210 active game table rows against the source data. The lookup and rounding logic changed. The table entries are unchanged.
+- The main window, mini card and clipboard now use the same selected row. Switching rows keeps any pending coordinate review open.
+- Confirming a map immediately shows the next step. The app reports missing elevation coverage when a verified sample is unavailable.
+
+### 🔎 OCR and coordinate input
+
+- Both map label frames are captured before recognition starts. Systems with four or more logical processors process the two crops in parallel.
+- Coordinates must agree across both frames. Clipped labels, conflicting readings or multiple possible pairs open a review and hide the previous result.
+- Manual input accepts Cyrillic axis labels and decimal commas. The bundled PP-OCRv6 Small model runs locally on the CPU.
+- The reload helper adds a check for a single tinted arrow on a busy background. It still requires a recognizable outline before accepting a direction.
+
+### 🪟 A more compact mini card
+
+- Sight controls have moved off the mini card. Open **Settings → Sight** to adjust the separate overlay. The card has its own opacity setting.
+- A check mark and color highlight the selected row. The switch displays the assigned shortcut. The footer adapts to the available width.
+- The compact layout keeps the main values and helper states visible.
+
+### 📦 Installation and recovery
+
+Extract the entire Windows x64 archive into a writable folder and use **Start.cmd**. The OCR model and runtime libraries are included. If a supported library or the model is missing, the launcher downloads the official ZIP for the **installed version**, verifies the archive and restores only missing files.
+
+Recovery requires the original EXE, launch scripts, `Update.ps1` and `package-manifest.json`. If these are missing or damaged, extract the full archive again. Opening the EXE directly skips component recovery. Application upgrades still require selecting **Update**.
+
+> **Accuracy limits.** Compact grids sample the ground at roughly 8 m intervals. Roofs, bridges and small elevation changes can differ from the model. The table and terrain checks cannot guarantee results in every match.
+
+[Release with screenshots · RU / EN](../../docs/releases/v3.0.0.md)
+
 ## 2.17.0 — reload contours and initial low-trajectory baseline · November 9, 2026
 
 [Полный релиз RU/EN / Full release EN/RU](../../docs/releases/v2.17.0.md).

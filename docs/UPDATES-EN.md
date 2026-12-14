@@ -4,7 +4,14 @@
 
 The updater is available starting with **2.8.0**. It uses public stable releases of [sany86russ/Wardogs-Fire-Control](https://github.com/sany86russ/Wardogs-Fire-Control/releases/latest).
 
-The current release is **2.17.0**: [changes EN/RU](releases/v2.17.0.md) · [complete portable package](https://github.com/sany86russ/Wardogs-Fire-Control/releases/download/v2.17.0/WardogsFireControl-v2.17.0-win-x64.zip). It updates SPH-2 arrow recognition, the initial low-arc baseline and updater resilience. Settings, maps, shortcuts and custom timing are preserved; helpers remain stopped after restarting.
+The current release is **3.0.0** · [changes EN/RU](releases/v3.0.0.md) · [complete portable package](https://github.com/sany86russ/Wardogs-Fire-Control/releases/download/v3.0.0/WardogsFireControl-v3.0.0-win-x64.zip)
+
+## What happens at startup
+
+- **Components.** Use **Start.cmd** or **Запустить.cmd**. If the OCR model or a supported DLL is missing, the launcher downloads the installed version’s ZIP and checksums from GitHub. It verifies the archive and manifest, then restores only missing files. Existing files are preserved. Close the recovery window to cancel.
+- **Maps.** The app checks four maps against the GitHub catalog and shows download progress for any required data from Wardogs Zone. Installed maps work offline. Map synchronization is independent of application upgrade checks.
+
+Opening the EXE directly skips component recovery. If the EXE, launch scripts, `Update.ps1` or `package-manifest.json` are missing, extract the full archive again.
 
 ## Using the updater
 
@@ -18,9 +25,9 @@ Finish your current calculation before updating. Coordinates, history and sessio
 
 ## First upgrade from an older version
 
-Versions **2.7.0 and earlier** cannot update themselves. Download `WardogsFireControl-v2.17.0-win-x64.zip` from Assets once and extract the **entire** archive into a separate folder. Launch the new package. Settings and imported heights are restored from your Windows profile. If personal maps live beside the old EXE in `terrain-packs/`, preserve and transfer those `.wdt` files separately.
+Versions **2.7.0 and earlier** cannot update themselves. Download `WardogsFireControl-v3.0.0-win-x64.zip` from Assets once and extract the **entire** archive into a separate folder. Launch the new package. Settings and imported heights are restored from your Windows profile. If personal maps live beside the old EXE in `terrain-packs/`, preserve and transfer those `.wdt` files separately.
 
-**The first upgrade from 2.16.0 runs the installed 2.16.0 updater.** A new ZIP cannot repair an already running old client's network code before being downloaded. If the old version fails before the first progress percentage, use the full ZIP manually. The hardened 2.17.0 downloader and installer apply to subsequent updates from 2.17.0. Do not replace a single EXE or obtain `Update.ps1` from an unrelated site.
+**The upgrade from 2.17.0 to 3.0.0** runs through the installed updater. If the download fails, extract the complete ZIP into a separate folder. Replacing the EXE alone is insufficient. Use files from the official release.
 
 ## Requirements and verification
 

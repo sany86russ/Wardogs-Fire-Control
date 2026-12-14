@@ -6,9 +6,11 @@ The calculator reads your gun and target coordinates, then displays aiming value
 
 Extract the **complete** portable package and open **Start.cmd**. Administrator privileges are not needed. Choose **RU / EN** in the header.
 
+**Start.cmd** automatically restores a missing OCR model and supported libraries from the verified archive of the installed version. Four maps download automatically on first use (about 6.4 MB). Subsequent starts download only missing, damaged or updated grids.
+
 | Step | Action | Result |
 | --- | --- | --- |
-| **1. Map** | Select and confirm the current map in the calculator. If elevations are required, import the pack for that exact map. | Coordinate capture becomes available. |
+| **1. Map** | Wait for map data and confirm the current map. Use **Retry** if needed. | Coordinate capture becomes available. |
 | **2. Gun** | In game: **M → right-click the gun → Mark Coordinates**. Once X/Y appear in the chat input, press **Alt+X**. You do not need to send a message. | Gun position and mini card. |
 | **3. Target** | Point at the target on the map and press the **middle mouse button**. Keep the cursor near the label while reading is in progress. | A solution for that point. |
 | **4. Aim** | For SPH-2, set the **bearing and MIL** of the selected row. **F4** changes the arc; a check mark identifies the selected one. For L81, use the displayed range, bearing and MIL. | Values to set on the game sight. |
