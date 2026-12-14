@@ -1,4 +1,5 @@
 #include "wardogs/vehicle_ballistics.hpp"
+#include "table_distance.hpp"
 
 #include <algorithm>
 #include <array>
@@ -181,15 +182,9 @@ Matrix3 pair_basis(Vector3 first, Vector3 second) {
 
 std::pair<double, double> shot_geometry(Point base, Point point,
                                         const char* label) {
-    const double dx = point.x - base.x;
-    const double dy = point.y - base.y;
-    const double distance_m = std::hypot(dx, dy) * 100.0;
-    if (!std::isfinite(distance_m) || distance_m <= 0.0)
-        throw std::invalid_argument(label);
-    double bearing = std::atan2(dx, dy) * 180.0 / std::numbers::pi;
-    if (bearing < 0.0) bearing += 360.0;
-    if (bearing == 0.0 || bearing >= 360.0) bearing = 0.0;
-    return {distance_m, bearing};
+    const auto shot = calculate_shot(base, point);
+    if (shot.distance <= 0.0) throw std::invalid_argument(label);
+    return {shot.distance * 100.0, shot.angle};
 }
 
 double bearing_separation(double first, double second) {
@@ -649,6 +644,13 @@ FiringAngles required_firing_angles(Point base, Point point,
                                     Arc arc, double height_delta_m, Sph2HeightPolicy policy) {
     const double model_height = command_height_delta(height_delta_m, arc, policy);
     const auto geometry = shot_geometry(base, point, "Цель должна отличаться от позиции орудия");
+    // The unadjusted game profile is the table itself. A round trip through
+    // trigonometry used to change the displayed digit at exact half steps.
+    if (model_height == 0.0 && calibration.rotation == identity_rotation()) {
+        validate_platform_calibration(calibration);
+        const double metres = detail::table_distance(geometry.first, sph2_maximum_range_m);
+        return {geometry.second, sph2_world_mil_for_distance(metres, arc)};
+    }
     const double desired_elevation = trajectory_elevation(
         geometry.first, model_height, arc);
     const auto desired_world = direction_from_bearing_and_elevation(

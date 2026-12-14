@@ -10,7 +10,7 @@
 
 namespace wardogs {
 
-inline constexpr char reload_vision_revision[] = "contour-recovery-v2";
+inline constexpr char reload_vision_revision[] = "contour-recovery-v3";
 
 enum class ReloadDirection { up, right, down, left };
 

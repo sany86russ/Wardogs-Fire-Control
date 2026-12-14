@@ -12,6 +12,7 @@
 #include <bit>
 #include <chrono>
 #include <cmath>
+#include <exception>
 #include <limits>
 #include <mutex>
 #include <numeric>
@@ -19,6 +20,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <utility>
 
 namespace wardogs {
@@ -807,7 +809,8 @@ struct RapidOcr::Impl {
     Ort::Session session{nullptr};
     std::vector<std::wstring> characters;
     Ort::MemoryInfo memory = Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault);
-    std::vector<float> input;
+    std::array<std::vector<float>, 2> inputs;
+    const bool parallel_crops = std::thread::hardware_concurrency() >= 4;
     std::timed_mutex recognition_mutex;
 
     explicit Impl(const std::filesystem::path& model_path) {
@@ -844,18 +847,18 @@ OcrResult RapidOcr::recognize_hud_line(const Image& image, std::stop_token stop)
 
 OcrResult RapidOcr::recognize_line(const Image& image, std::stop_token stop, int minimum_width) const {
     if (stop.stop_requested()) throw std::runtime_error("Распознавание отменено");
-    // A session is retained for the lifetime of the recognizer. Serialize calls
-    // so its input buffer can be reused without corrupting another caller.
+    // Serialize callers. The two independent views of one line share only
+    // the CPU model, with distinct input storage, outputs and RunOptions.
     std::unique_lock lock(impl_->recognition_mutex, std::defer_lock);
     while (!lock.try_lock_for(std::chrono::milliseconds(10)))
         if (stop.stop_requested()) throw std::runtime_error("Распознавание отменено");
-    const auto infer = [this, &image, stop, minimum_width](int crop_top, int crop_bottom) {
+    const auto infer = [this, &image, stop, minimum_width](int trim, std::vector<float>& input) {
         if (stop.stop_requested()) throw std::runtime_error("Распознавание отменено");
         int width = 0;
-        detail::prepare_ocr_tensor(image, impl_->input, width, crop_top, crop_bottom, stop, minimum_width);
+        detail::prepare_ocr_tensor(image, input, width, trim, trim, stop, minimum_width);
         const std::array<std::int64_t, 4> shape{1, 3, 48, width};
         auto tensor = Ort::Value::CreateTensor<float>(impl_->memory,
-                                                       impl_->input.data(), impl_->input.size(),
+                                                       input.data(), input.size(),
                                                        shape.data(), shape.size());
         constexpr std::array<const char*, 1> input_names{"x"};
         constexpr std::array<const char*, 1> output_names{"fetch_name_0"};
@@ -895,16 +898,28 @@ OcrResult RapidOcr::recognize_line(const Image& image, std::stop_token stop, int
                                steps, classes, impl_->characters);
     };
 
-    OcrResult original = infer(0, 0);
-    if (stop.stop_requested()) throw std::runtime_error("Распознавание отменено");
-    if (image.height < 20) return original;
+    if (image.height < 20) return infer(0, impl_->inputs[0]);
 
     // Recognition-only models expect a tightly cropped text line. Preserve the
     // user's exact region, but also try removing a small amount of vertical
     // margin so repeated narrow glyphs receive enough horizontal time steps.
     const int trim = std::clamp(static_cast<int>(std::lround(image.height * 0.10)),
                                 1, (image.height - 12) / 2);
-    OcrResult tightened = infer(trim, trim);
+    OcrResult original, tightened;
+    if (impl_->parallel_crops) {
+        std::exception_ptr failure;
+        std::jthread second([&] {
+            try { tightened = infer(trim, impl_->inputs[1]); }
+            catch (...) { failure = std::current_exception(); }
+        });
+        original = infer(0, impl_->inputs[0]);
+        second.join();
+        if (failure) std::rethrow_exception(failure);
+    } else {
+        original = infer(0, impl_->inputs[0]);
+        tightened = infer(trim, impl_->inputs[0]);
+    }
+    if (stop.stop_requested()) throw std::runtime_error("Распознавание отменено");
     const bool original_parseable = !parse_ocr_coordinates(original.text).empty();
     const bool tightened_parseable = !parse_ocr_coordinates(tightened.text).empty();
     const float agreed_confidence = std::min(original.confidence, tightened.confidence);

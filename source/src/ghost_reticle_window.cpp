@@ -150,8 +150,8 @@ void GhostReticleWindow::set_solution(
 void GhostReticleWindow::set_mortar_solution(
     std::optional<double> bearing_degrees, std::optional<double> mil) {
     solution_.reset();
-    mortar_bearing_ = std::move(bearing_degrees);
-    mortar_mil_ = std::move(mil);
+    mortar_bearing_ = bearing_degrees ? std::optional{wardogs::displayed_bearing_deg(*bearing_degrees)} : std::nullopt;
+    mortar_mil_ = mil ? std::optional{std::round(*mil)} : std::nullopt;
     update();
     if (overlay_enabled_ && has_reticle_result() && !isVisible()) {
         show();

@@ -15,6 +15,10 @@ This calculator is intended only for WARDOGS. The checks described below establi
 
 ## L81 and SPH-2 tables
 
+All 210 active rows matched [Apollyon's data](https://github.com/apollyon-sys/wardogs-calculator/blob/main/data/weapons.json) on 14 December 2026. Agreement with a community table alone cannot establish accuracy in the current game build.
+
+The map translation test covers every whole metre in the game tables. In the default unadjusted mode, moving both points together preserves the rounded readout. The calculator removes floating-point noise next to whole metres and keeps fractional distances until display.
+
 L81 uses 71 original points from the [apollyon-sys/wardogs-calculator project's weapons.json](https://github.com/apollyon-sys/wardogs-calculator/blob/main/data/weapons.json), saved on October 3, 2026. Supported range: **132–684 m**, **850–150 MIL**. Linear interpolation is used between rows; calculations beyond the table are rejected.
 
 **MIL is an aiming scale, not miles.** Meter values and MIL values are not compared with each other. The table row **208 m → 780 MIL** is also valid: 780 sets the sight, while 208 specifies range. For example, a gun at `98.54 / 110.33` and a target at `101.72 / 109.13` give 339.888 m. Between 339 m → 650 MIL and 348 m → 640 MIL, the result is 649.013 MIL. The screen displays **340 m / 649 MIL**. Aiming is calculated from the full range before display rounding. All 71 rows were checked again against the public source on October 7, 2026; this is a community project's table, not an official BULKHEAD dataset.

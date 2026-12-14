@@ -1762,6 +1762,12 @@ public:
         check("ranging_hint_preserves_angular_and_arc_direction_units", fire_control_summary_->text().contains(
               wardogs::i18n::text(QStringLiteral("\nПравее / левее — градусы азимута. Дальше / ближе — MIL: настильная + / −, навесная − / +."))));
         settings_.ghost_reticle.preferred_arc = wardogs::Arc::low;
+        const auto before_busy_toggle = input_epoch_;
+        busy_ = true;
+        toggle_ghost_arc();
+        check("SPH2_arc_switch_cannot_invalidate_running_capture",
+              busy_ && input_epoch_ == before_busy_toggle && effective_vehicle_arc() == wardogs::Arc::low);
+        busy_ = false;
         toggle_ghost_arc();
         OcrMessage initial_high_context;
         capture_impact_context(initial_high_context);
@@ -1815,6 +1821,12 @@ public:
               continuous_calibration_->global_rotation_adjustment_deg() == 0.0 &&
               status_->text().contains(wardogs::i18n::text(QStringLiteral("Поправка учтена"))) &&
               !status_->text().contains(wardogs::i18n::text(QStringLiteral("Пристрелка готова"))));
+        copy_solution();
+        const auto copied_fields = QApplication::clipboard()->text().split(QStringLiteral(" | "));
+        check("clipboard_primary_value_matches_selected_corrected_card",
+              copied_fields.size() >= 7 && copied_fields[4] == high_solution_->bearing_text() &&
+              copied_fields[6].contains(high_solution_->mil_text()) &&
+              high_solution_->bearing_text() != qtext(wardogs::format_bearing(first_raw_high.bearing_deg)));
         OcrMessage repeated_same_target;
         capture_impact_context(repeated_same_target);
         const bool same_target_recorded = record_continuous_impact(
@@ -1843,6 +1855,7 @@ public:
             late_impact.confirmed = true;
             pending_ocr_ = late_impact;
             queued_map_job_.emplace();
+            frozen_map_job_.emplace();
             map_retry_event_ = wardogs::MiddleMouseEvent{};
             map_request_context_ = late_impact;
             mouse_timer_->start(10000);
@@ -1851,7 +1864,7 @@ public:
             clear_result(QStringLiteral("CI pending capture"));
             click("pauseCaptureButton");
             check("pause_cancels_pending_capture_and_preserves_accepted_model_target_and_card",
-                application_paused_ && !busy_ && !pending_ocr_ && !queued_map_job_ && !map_retry_event_ &&
+                application_paused_ && !busy_ && !pending_ocr_ && !queued_map_job_ && !frozen_map_job_ && !map_retry_event_ &&
                 !map_request_context_ && !mouse_timer_->isActive() && !ocr_hold_ &&
                 !hud_context_ && !hud_reading_ && !hud_freshness_timer_->isActive() &&
                 observed_shots_.outstanding_shots() == 0 &&
@@ -2335,6 +2348,12 @@ public:
               low_result_->mil == prior_low.mil && high_result_->mil == prior_high.mil && !ocr_hold_);
         const auto epoch_before_busy_clear = calibration_epoch_;
         busy_ = true; ocr_hold_ = true; clear_result(QStringLiteral("test active coordinate read"));
+        const auto arc_before_busy_switch = settings_.ghost_reticle.preferred_arc;
+        const auto epoch_before_busy_switch = input_epoch_;
+        toggle_ghost_arc();
+        check("SPH2_arc_switch_preserves_pending_read", busy_ && ocr_hold_ &&
+              input_epoch_ == epoch_before_busy_switch && calibration_epoch_ == epoch_before_busy_clear &&
+              settings_.ghost_reticle.preferred_arc == arc_before_busy_switch);
         clear_continuous_calibration();
         check("SPH2_clear_during_active_read_preserves_history_and_does_not_restore_unaccepted_guidance",
               busy_ && ocr_hold_ && !low_result_ && !high_result_ && observation_count() == prior_samples &&
@@ -2352,6 +2371,12 @@ public:
         impact_review.assessment = wardogs::assess_ocr_result({impact_review.text, 0.99F, 0.98F});
         finish_ocr(impact_review);
         check("ambiguous_optional_impact_cannot_change_history", pending_ocr_ && observation_count() == prior_samples);
+        const auto before_review_toggle = input_epoch_;
+        const auto preferred_before_review = settings_.ghost_reticle.preferred_arc;
+        toggle_ghost_arc();
+        check("SPH2_arc_switch_preserves_pending_OCR_review",
+              pending_ocr_ && ocr_hold_ && input_epoch_ == before_review_toggle &&
+              pending_ocr_->input_epoch == input_epoch_ && settings_.ghost_reticle.preferred_arc == preferred_before_review);
         auto pending_failure = impact_review; pending_failure.success = false;
         check("SPH2_impact_failure_recovery_does_not_bypass_pending_review",
               !restore_failed_impact_guidance(pending_failure) && pending_ocr_ && ocr_hold_ &&
@@ -2789,6 +2814,21 @@ public:
         enter_pinned_mode(); QApplication::processEvents();
         check("pinned_card_visible", pinned_mode_ && pinned_window_->isVisible());
         {
+            auto* control = pinned_window_->findChild<QToolButton*>(QStringLiteral("pinnedArcButton"));
+            const auto before = effective_vehicle_arc();
+            const auto original_target = target_;
+            const auto original_history = history_;
+            const bool available = control && control->isVisible() &&
+                control->text().contains(qtext(settings_.ghost_arc_hotkey));
+            if (available) control->click();
+            check("pinned_arc_switch_changes_only_selection", available && before &&
+                  effective_vehicle_arc() && effective_vehicle_arc() != before &&
+                  target_ == original_target && history_ == original_history);
+            continuous_arc_->click();
+            check("pinned_and_main_arc_switch_share_state", effective_vehicle_arc() == before &&
+                  settings_.ghost_reticle.preferred_arc == before);
+        }
+        {
             const auto saved_helpers = settings_.game_helpers;
             settings_.game_helpers.build.enabled = settings_.game_helpers.team.enabled = true;
             settings_.game_helpers.build.hotkey = L"Ctrl+F6";
@@ -3025,6 +3065,16 @@ public:
                   !ocr_hold_ && mortar_mil_result_ && !history_.empty() && history_.front() == *target_);
             const auto map_target = target_;
             {
+                start_map_ocr(map_event);
+                const bool pair_captured = busy_ && frozen_map_job_ && !queued_map_job_ &&
+                    frozen_map_job_->context.map_snapshot_verified &&
+                    frozen_map_job_->context.input_epoch == input_epoch_;
+                const bool moved_after_pair = SetCursorPos(map_cursor.x + 1, map_cursor.y) != 0;
+                wait_for_ocr();
+                check("native_early_release_after_two_real_snapshots", pair_captured && moved_after_pair &&
+                      !busy_ && !frozen_map_job_ && !pending_ocr_ && !ocr_hold_ &&
+                      map_target && target_ == map_target && mortar_mil_result_ && map_retry_count_ == 0);
+                (void)SetCursorPos(map_cursor.x, map_cursor.y);
                 // Synthetic completion messages isolate pointer release after
                 // two immutable, guarded fixture frames. Native pre/post
                 // screenshot guards are exercised by the captures above.
@@ -3441,6 +3491,9 @@ private:
     std::optional<wardogs::Point> target_;
     std::optional<OcrMessage> pending_ocr_;
     std::optional<CapturedOcrJob> queued_map_job_;
+    // A second, independently captured frame for this request. Unlike
+    // queued_map_job_ it must never supersede the first frame's evidence.
+    std::optional<CapturedOcrJob> frozen_map_job_;
     std::optional<wardogs::MiddleMouseEvent> map_retry_event_;
     unsigned map_retry_count_{};
     wardogs::MapCaptureConsensus map_consensus_;
@@ -3610,6 +3663,7 @@ private:
     void advance_input_epoch(bool preserve_review = false) {
         ++input_epoch_;
         queued_map_job_.reset();
+        frozen_map_job_.reset();
         map_retry_event_.reset();
         map_consensus_ = {};
         map_frame_evidence_ = {};
@@ -3986,23 +4040,35 @@ private:
     }
 
     void copy_solution() {
-        if (!base_set_ || !target_ || ocr_hold_) return;
+        if (!map_confirmed_ || !base_set_ || !target_ || base_capture_pending_ || ocr_hold_) return;
         try {
         const auto shot = wardogs::calculate_shot(base_, *target_);
+        const auto selected = vehicle_mode_ ? effective_vehicle_arc() : std::nullopt;
+        const auto bearing = selected
+            ? (*selected == wardogs::Arc::low ? low_solution_ : high_solution_)->bearing_text()
+            : qtext(wardogs::format_bearing(shot.angle));
         QString text = wardogs::i18n::text(QStringLiteral("%1 | Орудие %2 | Цель %3 | %4 | %5"))
             .arg(vehicle_mode_ ? QStringLiteral("SPH-2") : QStringLiteral("L81"))
             .arg(qtext(wardogs::format_point(base_)), qtext(wardogs::format_point(*target_)),
-                 wardogs::i18n::text(qtext(wardogs::format_distance_meters(shot.distance))), qtext(wardogs::format_bearing(shot.angle)));
+                 wardogs::i18n::text(qtext(wardogs::format_distance_meters(shot.distance))), bearing);
         if (vehicle_mode_) {
-            if (const auto arc = effective_vehicle_arc()) text += *arc == wardogs::Arc::low
+            if (selected) text += *selected == wardogs::Arc::low
                 ? wardogs::i18n::text(QStringLiteral(" | Выбрана: настильная")) : wardogs::i18n::text(QStringLiteral(" | Выбрана: навесная"));
-            const auto append_command = [&](const wardogs::CorrectedSolution& solution, const QString& format) {
-                const auto command = wardogs::displayed_firing_command(solution);
+            const auto append_command = [&](wardogs::Arc arc) {
+                const bool low = arc == wardogs::Arc::low;
+                const auto& solution = low ? low_result_ : high_result_;
+                if (!solution) return;
+                const auto command = wardogs::displayed_firing_command(*solution);
+                const auto format = wardogs::i18n::text(low
+                    ? QStringLiteral(" | Настильная: %1 / %2 MIL / по таблице ≈%3 м")
+                    : QStringLiteral(" | Навесная: %1 / %2 MIL / по таблице ≈%3 м"));
                 text += format.arg(qtext(wardogs::format_bearing(command.bearing_deg)))
-                    .arg(command.mil, 0, 'f', 0).arg(command.table_distance_m, 0, 'f', 1);
+                    .arg(command.mil, 0, 'f', 0).arg(std::round(command.table_distance_m), 0, 'f', 0);
             };
-            if (low_result_) append_command(*low_result_, wardogs::i18n::text(QStringLiteral(" | Настильная: %1 / %2 MIL / по таблице ≈%3 м")));
-            if (high_result_) append_command(*high_result_, wardogs::i18n::text(QStringLiteral(" | Навесная: %1 / %2 MIL / по таблице ≈%3 м")));
+            if (selected) {
+                append_command(*selected);
+                append_command(*selected == wardogs::Arc::low ? wardogs::Arc::high : wardogs::Arc::low);
+            }
         } else if (mortar_mil_result_) text += QStringLiteral(" | %1 MIL").arg(qRound(*mortar_mil_result_));
         auto* clipboard = QApplication::clipboard();
         const DWORD sequence_before = diagnostic_ ? GetClipboardSequenceNumber() : 0;
@@ -4042,6 +4108,7 @@ private:
 
     void finish_map_capture_request(OcrMessage& message) {
         mouse_timer_->stop();
+        frozen_map_job_.reset();
         map_retry_event_.reset();
         map_request_context_.reset();
         map_request_client_.reset();
@@ -4961,29 +5028,8 @@ private:
         button->setObjectName(QStringLiteral("arcToggle"));
         button->setToolTip(wardogs::i18n::text(QStringLiteral("Переключить настильную / навесную траекторию")));
         set_arc_button(button, wardogs::Arc::low);
-        connect(button, &QPushButton::clicked, this, [this, button] {
-            reset_hud_observation();
-            set_arc_button(button, arc_from_button(button) == wardogs::Arc::low
-                                       ? wardogs::Arc::high
-                                       : wardogs::Arc::low);
-            advance_input_epoch();
-            ++calibration_epoch_;
-            continuous_impact_->clear();
-            if (button == continuous_arc_) {
-                settings_.ghost_reticle.preferred_arc = arc_from_button(button);
-                invalidate_accuracy_predictions();
-                if (base_set_ && target_ && !ocr_hold_) show_result(*target_);
-                sync_ghost_solution();
-                sync_pinned_result();
-            }
-        });
+        connect(button, &QPushButton::clicked, this, &MainWindow::toggle_ghost_arc);
         return button;
-    }
-
-    static wardogs::Arc arc_from_button(const QPushButton* button) {
-        return button->property("trajectory").toString() == QStringLiteral("high")
-                   ? wardogs::Arc::high
-                   : wardogs::Arc::low;
     }
 
     static void set_arc_button(QPushButton* button, wardogs::Arc arc) {
@@ -5994,10 +6040,6 @@ private:
                     }
                     return true;
                 });
-            pinned_window_->configure_ghost_controls(
-                ghost_enabled_, settings_.ghost_reticle.opacity_percent,
-                [this](bool enabled) { set_ghost_enabled(enabled); },
-                [this](int opacity) { set_ghost_opacity(opacity); });
         }
         sync_pinned_result();
         sync_pinned_status();
@@ -6377,9 +6419,6 @@ private:
                                            ? mortar_mil_->text()
                                            : QStringLiteral("—"));
         pinned_window_->set_selected_arc(effective_vehicle_arc());
-        pinned_window_->set_ghost_enabled(ghost_enabled_);
-        pinned_window_->set_ghost_opacity_percent(
-            settings_.ghost_reticle.opacity_percent);
         sync_pinned_status();
     }
 
@@ -6417,6 +6456,10 @@ private:
         const bool ready = map_confirmed_ && base_set_ && target_ &&
             !base_capture_pending_ && !ocr_hold_ &&
             (vehicle_mode_ ? arc.has_value() : mortar_mil_result_.has_value());
+        const bool can_switch = ready && vehicle_mode_ && low_result_ && high_result_ &&
+            !application_paused_ && !busy_ && !selecting_;
+        pinned_window_->configure_arc_control(settings_.ghost_arc_hotkey, can_switch
+            ? std::function<void()>{[this] { toggle_ghost_arc(); }} : std::function<void()>{});
         QString caption = map_confirmed_ ? game_map_card_name(current_game_map_)
             : wardogs::i18n::text(QStringLiteral("Карта не подтверждена"));
         QStringList details;
@@ -6491,28 +6534,20 @@ private:
             ghost_button_->style()->polish(ghost_button_);
         }
         if (ghost_window_) ghost_window_->set_overlay_enabled(enabled && !application_paused_);
-        if (pinned_window_) pinned_window_->set_ghost_enabled(enabled);
         sync_ghost_solution();
-    }
-
-    void set_ghost_opacity(int opacity_percent) {
-        settings_.ghost_reticle.opacity_percent = std::clamp(
-            opacity_percent,
-            wardogs::GhostReticlePreferences::minimum_opacity_percent,
-            wardogs::GhostReticlePreferences::maximum_opacity_percent);
-        if (ghost_window_)
-            ghost_window_->set_opacity_percent(
-                settings_.ghost_reticle.opacity_percent);
-        if (pinned_window_)
-            pinned_window_->set_ghost_opacity_percent(
-                settings_.ghost_reticle.opacity_percent);
-        try { if (!diagnostic_) wardogs::save_settings(settings_); }
-                catch (const std::exception& e) { wardogs::log_warning("settings.save_failed error=" + std::string(e.what())); }
     }
 
     void toggle_ghost_arc() {
         if (!vehicle_mode_) {
             set_status(wardogs::i18n::text(QStringLiteral("Для L81 используется одна табличная траектория")));
+            return;
+        }
+        // An arc click used to discard the pending review and leave OCR
+        // held with no candidate to confirm. Keep the entire request intact.
+        if (busy_ || selecting_ || pending_ocr_ || (mouse_timer_ && mouse_timer_->isActive())) {
+            set_status(wardogs::i18n::text(pending_ocr_
+                ? QStringLiteral("Проверьте распознанные координаты или повторите захват.")
+                : QStringLiteral("Дождитесь завершения предыдущего захвата")));
             return;
         }
         settings_.ghost_reticle.preferred_arc =
@@ -7011,6 +7046,7 @@ private:
             if (pinned_visible) pinned_window_->hide();
             if (ghost_visible) ghost_window_->hide();
             CapturedOcrJob job;
+            std::optional<wardogs::Image> confirmation;
             try {
                 DwmFlush();
                 const auto before_change = map_source_change(event, capture.client);
@@ -7031,6 +7067,25 @@ private:
                 }
                 job.image = std::move(frame);
                 job.map_layout = capture.layout;
+                // Wait for another composition, not for inference plus a
+                // second marker delay. Both BitBlt calls have their own
+                // foreground, viewport and cursor guards. If the pointer
+                // moves here, keep just the first frame for manual review.
+                if (map_consensus_.frames() == 0 &&
+                    (settings_.middle_mouse_enabled || action == OcrAction::calibration_impact) &&
+                    SUCCEEDED(DwmFlush())) {
+                    auto change = map_source_change(event, capture.client);
+                    if (change == MapSourceChange::none) {
+                        auto next = wardogs::capture_screen(capture.search);
+                        change = map_source_change(event, capture.client);
+                        if (change == MapSourceChange::none) confirmation = std::move(next);
+                    }
+                    if (change != MapSourceChange::none) {
+                        log_map_source_change("confirmation_snapshot", change, input_epoch_);
+                        if (change != MapSourceChange::cursor)
+                            throw std::runtime_error("Курсор или границы игры изменились. Повторите захват этой точки.");
+                    }
+                }
             } catch (...) {
                 if (pinned_visible) pinned_window_->show();
                 if (ghost_visible) sync_ghost_solution();
@@ -7048,8 +7103,11 @@ private:
             // and follows the immutable image through a queued worker.
             job.context.map_snapshot_verified = true;
             job.context.map_snapshot_scale = scale;
+            if (confirmation)
+                frozen_map_job_ = CapturedOcrJob{std::move(*confirmation), job.map_layout, job.context};
             wardogs::log_info(std::string("capture.map source=cursor_neighborhood chat=0 action=") +
                 action_name(action) + " retry=" + std::to_string(map_retry_count_) +
+                " captured_frames=" + (frozen_map_job_ ? "2" : "1") +
                 " width=" + std::to_string(job.image.width) + " height=" + std::to_string(job.image.height) +
                 " scale=" + std::to_string(scale));
             if (busy_) {
@@ -7256,6 +7314,14 @@ private:
             const auto event = *message.map_event;
             const auto change = map_source_change(event, map_request_client_);
             const bool window_client_unchanged = change == MapSourceChange::none || change == MapSourceChange::cursor;
+            if (decision == wardogs::MapCaptureDecision::retry && window_client_unchanged &&
+                frozen_map_job_ && frozen_map_job_->context.input_epoch == input_epoch_) {
+                auto job = std::move(*frozen_map_job_);
+                frozen_map_job_.reset();
+                busy_ = true;
+                launch_ocr_worker(std::move(job.image), std::move(job.context), std::move(job.map_layout));
+                return;
+            }
             const bool frozen_pair_verified = map_request_client_ && map_frame_evidence_.frozen_pair_verified();
             const auto completion = wardogs::complete_map_capture(decision,
                 window_client_unchanged, change == MapSourceChange::none,
@@ -7279,8 +7345,8 @@ private:
             } else if (completion != wardogs::MapCaptureDecision::accept && (map_best_result_ || message.success)) {
                 if (map_best_result_) message = *map_best_result_;
                 message.force_review = true;
-                const auto temporal_reason = change == MapSourceChange::cursor &&
-                    decision == wardogs::MapCaptureDecision::accept && !map_frame_evidence_.anchors_agree()
+                const auto temporal_reason = decision == wardogs::MapCaptureDecision::accept &&
+                    !map_frame_evidence_.anchors_agree()
                     ? QStringLiteral("подписи координат изменили положение между кадрами")
                     : map_consensus_.conflict()
                     ? QStringLiteral("координаты в отдельных кадрах расходятся")
@@ -7835,10 +7901,6 @@ private:
             }
             if (pinned_window_) {
                 pinned_window_->configure_unlock_hotkey(settings_.pinned_card.unlock_hotkey);
-                pinned_window_->configure_ghost_controls(
-                    ghost_enabled_, settings_.ghost_reticle.opacity_percent,
-                    [this](bool enabled) { set_ghost_enabled(enabled); },
-                    [this](int opacity) { set_ghost_opacity(opacity); });
             }
             if (worker_.joinable()) worker_.join();
             // None of these preferences changes the OCR models. Keep their
@@ -8229,12 +8291,15 @@ QToolButton[windowControl="true"]:hover { background:#1d2a3b; }
 QToolButton[windowControl="true"]:pressed { background:#263750; }
 QToolButton[closeControl="true"]:hover { background:#c42b1c; }
 QToolButton[closeControl="true"]:pressed { background:#a92317; }
-QFrame#pinnedFrame { background:#0f172a; border:3px solid transparent;
-                     border-radius:10px; }
+QFrame#pinnedFrame { background:#0b141f; border:1px solid #35495b; border-radius:11px; }
 QFrame#pinnedFrame[error="true"] { border-color:#ef4444; }
 QFrame#pinnedFrame QFrame#resultCard,
 QFrame#pinnedFrame QFrame#vehicleSolutionCard {
-    background:#0b1220; border:1px solid #334155; border-radius:8px;
+    background:#121f2e; border:1px solid #26394b; border-radius:7px;
+}
+QFrame#pinnedFrame QFrame#vehicleSolutionCard[selected="true"],
+QFrame#vehicleSolutionCard[selected="true"] {
+    background:#102e32; border:1px solid #317f79; border-left:3px solid #64e0c3;
 }
 QWidget#pinnedContextMenu { background:transparent; }
 QLabel#pinnedUnlockLabel { color:#8190a3; font-size:11px; }
@@ -8246,13 +8311,13 @@ QToolButton[pinnedMenuButton="true"] { background:transparent; border:0;
 QToolButton[pinnedMenuButton="true"]:hover { background:#1e293b; }
 QToolButton[pinnedMenuButton="true"]:checked { background:#1e3e75; }
 QToolButton[pinnedMenuButton="true"]:checked:hover { background:#254b8c; }
-QSlider[pinnedMenuSlider="true"]::groove:horizontal { height:5px; background:#334155;
+QSlider[opacitySlider="true"]::groove:horizontal { height:5px; background:#334155;
     border-radius:2px; }
-QSlider[pinnedMenuSlider="true"]::sub-page:horizontal { background:#38bdf8;
+QSlider[opacitySlider="true"]::sub-page:horizontal { background:#38bdf8;
     border-radius:2px; }
-QSlider[pinnedMenuSlider="true"]::handle:horizontal { background:#e2e8f0;
+QSlider[opacitySlider="true"]::handle:horizontal { background:#e2e8f0;
     border:1px solid #64748b; width:15px; margin:-6px 0; border-radius:7px; }
-QSlider[pinnedMenuSlider="true"]::handle:horizontal:hover { background:#f8fafc;
+QSlider[opacitySlider="true"]::handle:horizontal:hover { background:#f8fafc;
     border-color:#38bdf8; }
 QLabel#title,QLabel#dialogTitle { color:#f4f7fb; font-size:25px; font-weight:700; }
 QLabel#dialogTitle { font-size:22px; }
@@ -8260,7 +8325,7 @@ QLabel#muted { color:#8190a3; }
 QLabel#status { color:#75c9e8; padding:6px 4px 2px 4px; }
 QLabel#status[error="true"] { color:#fca5a5; }
 QLabel#resultCaption { color:#8190a3; font-size:12px; font-weight:600; }
-QLabel#rawResult { color:#66768a; font-size:12px; padding:3px; }
+QLabel#rawResult { color:#97abc2; font-size:12px; padding:3px; }
 QFrame#resultCard { background:#0d1521; border:0; border-radius:10px; }
 QFrame#vehicleSolutionCard { background:#0d1521; border:0; border-radius:10px; }
 QFrame#vehicleSolutionCard[unavailable="true"] { background:#171b25; }
@@ -8268,18 +8333,18 @@ QLabel#solutionArc { color:#8291a5; font-size:12px; font-weight:600; }
 QLabel#solutionMetricCaption { color:#b5c5dc; font-size:11px; font-weight:600; }
 QLabel#solutionDistance,QLabel#solutionBearing,QLabel#solutionMil {
     font-family:"Bahnschrift"; font-size:25px; font-weight:700; }
-QLabel#solutionDistance { color:#fbbf24; }
-QLabel#solutionBearing { color:#67e8f9; }
+QLabel#solutionDistance { color:#f6c478; }
+QLabel#solutionBearing { color:#75e5d0; }
 QLabel#solutionMil { color:#c4b5fd; }
 QLabel#solutionMil[unavailable="true"] { color:#fca5a5; font-size:19px; }
 QGroupBox#vehicleResultGroup[error="true"] { border:2px solid #ef4444; }
 QGroupBox { background:#111925; border:0; border-radius:12px;
             margin-top:0; padding-top:0; font-weight:500; }
-QLineEdit,QPlainTextEdit,QKeySequenceEdit,QComboBox,QDoubleSpinBox { background:#0c1420;
-    border:1px solid transparent; border-radius:8px; padding:8px 9px; color:#f3f6fa;
+QLineEdit,QPlainTextEdit,QKeySequenceEdit,QComboBox,QDoubleSpinBox,QSpinBox { background:#0c1420;
+    border:1px solid #28394c; border-radius:8px; padding:8px 9px; color:#f3f6fa;
     selection-background-color:#2563eb; }
-QLineEdit:focus,QPlainTextEdit:focus,QKeySequenceEdit:focus,QComboBox:focus,QDoubleSpinBox:focus {
-    border-color:#3569ae;
+QLineEdit:focus,QPlainTextEdit:focus,QKeySequenceEdit:focus,QComboBox:focus,QDoubleSpinBox:focus,QSpinBox:focus {
+    border-color:#63d8c5;
 }
 QComboBox::drop-down { border:0; width:28px; }
 QComboBox QAbstractItemView { background:#131d2b; border:0;

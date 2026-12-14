@@ -19,6 +19,7 @@
 #include <QPushButton>
 #include <QScreen>
 #include <QScrollArea>
+#include <QSlider>
 #include <QSpinBox>
 #include <QTabWidget>
 #include <QToolButton>
@@ -294,6 +295,30 @@ SettingsDialog::SettingsDialog(const wardogs::AppSettings& settings, QWidget* pa
     ghost_preset_->setToolTip(wardogs::i18n::text(QStringLiteral(
         "Разрешение игры 16:9. Ширина прицела — 37,5% ширины экрана.")));
     reticle_form->addRow(wardogs::i18n::text(QStringLiteral("Разрешение игры")), ghost_preset_);
+    auto* opacity_layout = new QHBoxLayout;
+    opacity_layout->setContentsMargins(0, 0, 0, 0);
+    opacity_layout->setSpacing(10);
+    const auto opacity_caption = wardogs::i18n::text(QStringLiteral("Прозрачность прицела"));
+    auto* opacity_slider = new QSlider(Qt::Horizontal);
+    opacity_slider->setObjectName(QStringLiteral("ghostReticleOpacitySlider"));
+    opacity_slider->setProperty("opacitySlider", true);
+    opacity_slider->setAccessibleName(opacity_caption);
+    ghost_opacity_ = new QSpinBox;
+    ghost_opacity_->setObjectName(QStringLiteral("ghostReticleOpacity"));
+    ghost_opacity_->setAccessibleName(opacity_caption);
+    ghost_opacity_->setButtonSymbols(QAbstractSpinBox::NoButtons);
+    ghost_opacity_->setAlignment(Qt::AlignCenter);
+    ghost_opacity_->setRange(wardogs::GhostReticlePreferences::minimum_opacity_percent,
+                             wardogs::GhostReticlePreferences::maximum_opacity_percent);
+    ghost_opacity_->setSuffix(QStringLiteral(" %"));
+    ghost_opacity_->setValue(settings.ghost_reticle.opacity_percent);
+    opacity_slider->setRange(ghost_opacity_->minimum(), ghost_opacity_->maximum());
+    opacity_slider->setValue(ghost_opacity_->value());
+    connect(opacity_slider, &QSlider::valueChanged, ghost_opacity_, &QSpinBox::setValue);
+    connect(ghost_opacity_, &QSpinBox::valueChanged, opacity_slider, &QSlider::setValue);
+    opacity_layout->addWidget(opacity_slider, 1);
+    opacity_layout->addWidget(ghost_opacity_);
+    reticle_form->addRow(opacity_caption, opacity_layout);
     auto* compensation_row = new QWidget;
     auto* compensation_layout = new QHBoxLayout(compensation_row);
     compensation_layout->setContentsMargins(0, 0, 0, 0);
@@ -451,6 +476,7 @@ wardogs::AppSettings SettingsDialog::settings() const {
     value.capture_region = capture_region_;
     value.pinned_card = pinned_card_;
     value.ghost_reticle = ghost_reticle_;
+    value.ghost_reticle.opacity_percent = ghost_opacity_->value();
     if (ghost_bearing_compensation_changed_)
         value.ghost_reticle.bearing_compensation_deg = ghost_bearing_compensation_->value();
     if (ghost_preset_->currentData().canConvert<QSize>()) {

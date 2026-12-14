@@ -162,7 +162,7 @@ After observations from at least three independent targets at a stationary gun p
 
 The app does not observe firing, actual sight settings or chassis tilt. Alt+I refers to the command displayed when reading starts. If the chassis changes attitude at the same coordinates, **reset corrections manually**. [Ranging calculations and limits](source/docs/SPH2-VALIDATION-EN.md).
 
-![SPH-2 mini card 2.17.0 — aiming values and helper statuses](docs/screenshots/en-vehicle-pinned-helpers-2.17.0.png)
+![Compact SPH-2 mini card in the preview build](docs/screenshots/en-vehicle-pinned-preview.png)
 
 The card shows a synthetic solution and demonstration helper statuses. The strip displays actual assigned shortcuts; highlighting indicates a running loop, not a confirmed in-game hammer hit.
 
@@ -199,7 +199,9 @@ Configure capture combinations under **Settings → Shortcuts**. If the complete
 | **Sight** | Auxiliary reticle size, opacity and alignment |
 | **Recognition** | Marker delay, custom OCR region, engine for additional captures and coordinate pattern |
 
-Drag the mini card to move it and drag its edges to resize it. It remembers the monitor, placement and separate L81/SPH-2 sizes. **Right-click the card** to control opacity, locking, the reticle and **Always on top**. A locked card passes clicks to the game; unlock it before using its buttons.
+Drag the mini card to move it or drag its edges to resize it. The card remembers its monitor, position and size for each mode. **Right-click the card** to control its opacity, locking and **Always on top**. A locked card passes clicks through to the game. Unlock it to use the buttons.
+
+When both SPH-2 rows are available, **Trajectory** switches the selection. The button shows the current shortcut, **F4** by default. Copy puts the selected row first, including its corrections. Toggle the reticle in the main window and adjust its opacity in **Settings → Reticle**.
 
 **Positions and flight** opens target shifts, recent and named points, ground profiles and personal flight-time observations. Shifting left/right/closer/farther by **10/25/50/100 m** changes target coordinates; it is separate from ranging. Restore saved points explicitly after confirming the map; old ranging corrections are not restored automatically.
 
@@ -248,7 +250,9 @@ Data persists in `%LOCALAPPDATA%\WardogsFireControl\terrain-packs`. Automatic gr
 
 The main workflow uses **Paddle PP-OCRv6 Small through RapidOCR / ONNX Runtime on the CPU**. The model is bundled and recognition is local. Optional **Windows OCR** is for a custom region and needs a suitable English Windows OCR component; selecting it does not change the main Alt+X and middle-click paths.
 
-**Alt+X** searches for a complete pair in the active chat draft, not old messages. In the quick workflow, targets and impacts use separate labelled **X/Y** fields in a bounded cursor neighbourhood inside the active game window. Automatic acceptance requires two trustworthy matching pairs from separate screenshots with consistent context; a request is limited to **four frames**. There is no periodic sight-HUD reading or continuous screen scanning. The separately armed SPH-2 reload helper takes four snapshots only after R.
+**Alt+X** reads a pair from the active chat draft. For a map point the app tries to capture two frames near the cursor before OCR begins. This shortens the time you need to hold the cursor still. Automatic acceptance requires two confident matching **X/Y** readings from separate frames in the active game window. Each request is limited to **four frames**. There is no continuous screen scanning. When enabled, the SPH-2 reload helper takes four snapshots only after R.
+
+Manual input accepts Cyrillic labels and decimal commas, for example `х12,34 у56,78` or `12,34; 56,78`. A single comma in `12,34` still separates two integer coordinates.
 
 Clipped, weak or competing pairs open review. The previous command is hidden until reading is resolved. Repeating capture can replace an uncertain result; choose or correct a pair in the main window and accept it explicitly. **Reject** restores the previous solution. A changed task prevents late OCR from replacing the new target.
 
@@ -305,10 +309,10 @@ Native screenshots of the actual application: the main window, settings and SPH-
 | Update failure and recovery (2.17.0) | [Открыть](docs/screenshots/ru-update-error-2.17.0.png) | [Open](docs/screenshots/en-update-error-2.17.0.png) |
 | Build helper (2.14.0) | [Открыть](docs/screenshots/ru-helpers-build-2.14.0.png) | [Open](docs/screenshots/en-helpers-build-2.14.0.png) |
 | Team Piker (2.14.0) | [Открыть](docs/screenshots/ru-helpers-team-2.14.0.png) | [Open](docs/screenshots/en-helpers-team-2.14.0.png) |
-| L81 mini card (2.14.0) | [Открыть](docs/screenshots/ru-pinned-helpers-2.14.0.png) | [Open](docs/screenshots/en-pinned-helpers-2.14.0.png) |
+| L81 mini card (preview) | [Открыть](docs/screenshots/ru-pinned-preview.png) | [Open](docs/screenshots/en-pinned-preview.png) |
 | SPH-2 reload | [Открыть](docs/screenshots/ru-helpers-reload-2.16.0.png) | [Open](docs/screenshots/en-helpers-reload-2.16.0.png) |
 | SPH-2 Humanizer | [Открыть](docs/screenshots/ru-helpers-humanizer-2.16.0.png) | [Open](docs/screenshots/en-helpers-humanizer-2.16.0.png) |
-| SPH-2 mini card and helpers | [Открыть](docs/screenshots/ru-vehicle-pinned-helpers-2.17.0.png) | [Open](docs/screenshots/en-vehicle-pinned-helpers-2.17.0.png) |
+| SPH-2 mini card (preview) | [Открыть](docs/screenshots/ru-vehicle-pinned-preview.png) | [Open](docs/screenshots/en-vehicle-pinned-preview.png) |
 
 <details>
 <summary>Historical 2.13.2 settings and help</summary>

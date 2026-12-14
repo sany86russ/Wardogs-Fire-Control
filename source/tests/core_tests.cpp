@@ -170,6 +170,8 @@ int main() {
 
     const std::vector<std::pair<std::wstring, Point>> ocr_cases{
         {L"x12.34, y56.78", {12.34, 56.78}},
+        {L"Х12.34, у56.78", {12.34, 56.78}},
+        {L"х-12.34, Y+56.78", {-12.34, 56.78}},
         {L"旧 x1.00, y2.00\n新 x30.00, y40.00", {30, 40}},
         {L"x1 1.32, y54.1 3", {11.32, 54.13}},
         {L"x114.51, yl 91.81", {114.51, 191.81}},
@@ -260,6 +262,14 @@ int main() {
 
     check(wardogs::parse_manual_coordinate(L"12.34 56.78") == Point{12.34, 56.78},
           "manual parser accepts a whitespace pair");
+    for (const auto* local : {L"х12,34, У56,78", L"x12,34 y56.78", L"12,34; 56,78",
+                              L"12,34 56,78", L"12.34; 56.78"})
+        check(wardogs::parse_manual_coordinate(local) == Point{12.34, 56.78},
+              "pasted decimal-comma coordinates preserve axis and precision");
+    check(wardogs::parse_manual_coordinate(L"12,34") == Point{12, 34},
+          "a single comma is still the separator between two integers");
+    rejects([] { (void)wardogs::parse_manual_coordinate(L"12,34,56"); },
+            "ambiguous comma groups cannot silently change a selected point");
     check(wardogs::parse_manual_coordinate(L"x1, y2") == Point{1, 2},
           "manual parser accepts labelled integers");
     check(wardogs::parse_manual_coordinate(L"x1.239, y2.999") == Point{1.239, 2.999},

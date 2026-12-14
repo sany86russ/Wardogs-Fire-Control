@@ -256,6 +256,12 @@ bool scan_ocr_number(std::wstring_view text, std::size_t& position,
     return true;
 }
 
+wchar_t normalize_axis(wchar_t ch) noexcept {
+    if (ch == L'х' || ch == L'Х' || ch == L'X') return L'x';
+    if (ch == L'у' || ch == L'У' || ch == L'Y') return L'y';
+    return ch;
+}
+
 std::vector<Point> scan_default_coordinates(std::wstring_view text) {
     if (text.size() > 8192)
         throw std::invalid_argument("Текст OCR или шаблон координат слишком длинный");
@@ -264,7 +270,7 @@ std::vector<Point> scan_default_coordinates(std::wstring_view text) {
     // to a backtracking regex can revisit the same long, malformed digit run
     // exponentially. Labels are disjoint from digits, so scan each run once.
     for (std::size_t begin = 0; begin < text.size(); ++begin) {
-        if (text[begin] != L'x' && text[begin] != L'X') continue;
+        if (normalize_axis(text[begin]) != L'x') continue;
         auto position = begin + 1;
         skip_space(text, position);
         if (position < text.size() && (text[position] == L':' || text[position] == L'='))
@@ -275,8 +281,7 @@ std::vector<Point> scan_default_coordinates(std::wstring_view text) {
                (std::iswspace(text[position]) ||
                 std::wstring_view{L",，;；:*&#.·"}.find(text[position]) != std::wstring_view::npos))
             ++position;
-        if (position == text.size() || (text[position] != L'y' && text[position] != L'Y'))
-            continue;
+        if (position == text.size() || normalize_axis(text[position]) != L'y') continue;
         ++position;
         skip_space(text, position);
         if (position < text.size() && (text[position] == L':' || text[position] == L'='))
@@ -369,15 +374,24 @@ Point parse_manual_coordinate(std::wstring_view text) {
     if (text.size() > 512)
         throw std::invalid_argument("Координаты слишком длинные");
     static const std::wregex labelled{
-        LR"(^\s*x\s*[:=]?\s*([-+]?\d+(?:\.\d+)?)\s*[,，;；]?\s*y\s*[:=]?\s*([-+]?\d+(?:\.\d+)?)\s*$)",
-        std::regex_constants::ECMAScript | std::regex_constants::icase};
+        LR"(^\s*x\s*[:=]?\s*([-+]?\d+(?:[.,]\d+)?)\s*[,，;；]?\s*y\s*[:=]?\s*([-+]?\d+(?:[.,]\d+)?)\s*$)"};
     static const std::wregex plain{
-        LR"(^\s*([-+]?\d+(?:\.\d+)?)\s*[,，\s]\s*([-+]?\d+(?:\.\d+)?)\s*$)",
+        LR"(^\s*([-+]?\d+(?:\.\d+)?)\s*[,，;；\s]\s*([-+]?\d+(?:\.\d+)?)\s*$)",
         std::regex_constants::ECMAScript};
-    const std::wstring value{text};
+    // Decimal commas require an unambiguous separator. Preserve "12,34"
+    // as the original pair of integers and reject three unlabeled values.
+    static const std::wregex localized{
+        LR"(^\s*([-+]?\d+,\d+)\s*[;；\s]\s*([-+]?\d+,\d+)\s*$)"};
+    std::wstring value{text};
+    for (auto& ch : value) ch = normalize_axis(ch);
     std::wsmatch match;
-    if (std::regex_match(value, match, labelled) || std::regex_match(value, match, plain)) {
-        return {parse_number(match[1].str()), parse_number(match[2].str())};
+    if (std::regex_match(value, match, labelled) || std::regex_match(value, match, plain) ||
+        std::regex_match(value, match, localized)) {
+        const auto decimal = [](std::wstring number) {
+            for (auto& ch : number) if (ch == L',') ch = L'.';
+            return parse_number(number);
+        };
+        return {decimal(match[1].str()), decimal(match[2].str())};
     }
     throw std::invalid_argument("Введите x12.34, y56.78 или 12.34 56.78");
 }

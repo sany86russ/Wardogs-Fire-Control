@@ -1,10 +1,10 @@
 #include "wardogs/core.hpp"
+#include "table_distance.hpp"
 
 #include <cmath>
 #include <algorithm>
 #include <numbers>
 #include <array>
-#include <limits>
 #include <stdexcept>
 #include <utility>
 
@@ -62,18 +62,7 @@ double mortar_mil_for_distance(double distance_m) {
     if (!std::isfinite(distance_m)) {
         throw std::invalid_argument("Таблица миномёта L81 поддерживает дальность от 132 до 684 м");
     }
-    // Decimal map coordinates are represented in binary. Subtracting two
-    // coordinates and converting to metres can put an exact 132/684-metre
-    // shot a few ULPs outside the table. Accommodate only that roundoff; this
-    // allowance is far smaller than the game's coordinate resolution.
-    constexpr double endpoint_roundoff_m = 32.0 *
-        std::numeric_limits<double>::epsilon() * mortar_table.back().first;
-    for (const double endpoint : {mortar_table.front().first, mortar_table.back().first}) {
-        if (std::abs(distance_m - endpoint) <= endpoint_roundoff_m) {
-            distance_m = endpoint;
-            break;
-        }
-    }
+    distance_m = detail::table_distance(distance_m, mortar_table.back().first);
     if (distance_m < mortar_table.front().first ||
         distance_m > mortar_table.back().first) {
         throw std::invalid_argument("Таблица миномёта L81 поддерживает дальность от 132 до 684 м");

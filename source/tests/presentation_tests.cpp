@@ -1,6 +1,7 @@
 #include "wardogs/continuous_calibration.hpp"
 #include "wardogs/presentation.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <functional>
@@ -69,6 +70,37 @@ void no_fictitious_correction(wardogs::Arc arc, double mil, double bearing_deg) 
 }  // namespace
 
 int main() {
+    check(wardogs::format_distance_meters(2.125) == L"213 м",
+          "the copy buffer and the main widget agree on half-metre rounding");
+    check(wardogs::format_distance_meters(2.12499) == L"212 м",
+          "rounding does not promote a shorter distance");
+    // The WARDOGS map displays hundredths. Moving both points together
+    // must not change the rounded readout at an exact half step.
+    for (int d = 132; d <= 684; ++d) {
+        const auto expected = std::round(wardogs::mortar_mil_for_distance(d));
+        for (double origin : {0.0, 98.54, 154.19}) {
+            const auto mapped = wardogs::calculate_shot({origin, origin}, {origin + d / 100.0, origin});
+            check(std::round(wardogs::mortar_mil_for_distance(mapped.distance * 100.0)) == expected,
+                  "L81 readout stays stable after a map translation");
+        }
+    }
+    for (const auto arc : {wardogs::Arc::low, wardogs::Arc::high}) {
+        int mismatches = 0;
+        const auto bounds = wardogs::sph2_mil_bounds(arc);
+        const int first = static_cast<int>(std::min(
+            wardogs::sph2_distance_for_mil(bounds.first, arc),
+            wardogs::sph2_distance_for_mil(bounds.second, arc)));
+        for (int d = first; d <= 2629; ++d) {
+            const auto expected = std::round(wardogs::sph2_mil_for_distance(d, arc));
+            for (double origin : {0.0, 98.54, 154.19}) {
+                const auto result = wardogs::corrected_solution(
+                    {origin, origin}, {origin, origin + d / 100.0}, {wardogs::identity_rotation(), 0.0}, arc);
+                if (wardogs::displayed_firing_command(result).mil != expected) ++mismatches;
+            }
+        }
+        if (mismatches) std::cerr << "map translation discrepancies: " << mismatches << '\n';
+        check(mismatches == 0, "flat WARDOGS labels agree with the table across the entire map");
+    }
     close(wardogs::displayed_bearing_deg(36.86989764584402), 36.9,
           "command azimuth uses the firing card precision");
     close(wardogs::displayed_bearing_deg(10.05), 10.1,

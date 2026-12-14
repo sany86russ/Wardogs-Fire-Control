@@ -51,6 +51,7 @@ private:
     QCheckBox* middle_mouse_enabled_{};
     QSpinBox* mouse_capture_delay_{};
     QComboBox* ghost_preset_{};
+    QSpinBox* ghost_opacity_{};
     QDoubleSpinBox* ghost_bearing_compensation_{};
     QPlainTextEdit* pattern_{};
     std::optional<wardogs::CaptureRegion> capture_region_;

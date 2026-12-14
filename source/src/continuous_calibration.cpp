@@ -140,15 +140,10 @@ void require_finite(double value, const char* label) {
 }
 
 std::pair<double, double> bearing_and_range(Point base, Point point) {
-    const double dx = point.x - base.x;
-    const double dy = point.y - base.y;
-    const double range = std::hypot(dx, dy) * 100.0;
-    if (!std::isfinite(range) || range <= 0.0)
+    const auto shot = calculate_shot(base, point);
+    if (shot.distance <= 0.0)
         throw std::invalid_argument("Цель должна отличаться от позиции орудия");
-    double bearing = std::atan2(dx, dy) * 180.0 / std::numbers::pi;
-    if (bearing < 0.0) bearing += 360.0;
-    if (bearing == 0.0 || bearing >= 360.0) bearing = 0.0;
-    return {bearing, range};
+    return {shot.angle, shot.distance * 100.0};
 }
 
 double firing_command_separation_m(const FiringSnapshot& firing,

@@ -55,9 +55,9 @@ inline MapCaptureDecision complete_map_capture(MapCaptureDecision decision,
                                                bool guarded_candidate_available,
                                                bool frozen_pair_verified) noexcept {
     if (!window_client_unchanged) return MapCaptureDecision::failed;
-    if (cursor_unchanged) return decision;
-    if (decision == MapCaptureDecision::accept && frozen_pair_verified)
-        return MapCaptureDecision::accept;
+    if (decision == MapCaptureDecision::accept && !frozen_pair_verified)
+        return guarded_candidate_available ? MapCaptureDecision::review : MapCaptureDecision::failed;
+    if (cursor_unchanged || decision == MapCaptureDecision::accept) return decision;
     return guarded_candidate_available ? MapCaptureDecision::review : MapCaptureDecision::failed;
 }
 

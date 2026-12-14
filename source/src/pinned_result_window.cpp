@@ -49,11 +49,12 @@ constexpr int resize_margin = 8;
 constexpr double minimum_font_scale = 0.78;
 constexpr double maximum_font_scale = 2.5;
 constexpr int header_height = 28;
-constexpr int header_extra = header_height + 6;
-constexpr int helpers_status_height = 46;
+constexpr int row_gap = 4;
+constexpr int header_extra = header_height + row_gap;
+constexpr int helper_height = 22;
 
-QSize minimum_size(bool vehicle) { return vehicle ? QSize{480, 128 + header_extra} : QSize{320, 96 + header_extra}; }
-QSize default_size(bool vehicle) { return vehicle ? QSize{540, 148 + header_extra} : QSize{430, 112 + header_extra}; }
+QSize minimum_size(bool vehicle) { return vehicle ? QSize{448, 106 + header_extra} : QSize{320, 66 + header_extra}; }
+QSize default_size(bool vehicle) { return vehicle ? QSize{500, 120 + header_extra} : QSize{400, 76 + header_extra}; }
 
 wardogs::PinnedCardRect card_rect(const QRect& rect) {
     return {rect.x(), rect.y(), rect.width(), rect.height()};
@@ -205,23 +206,6 @@ QIcon lock_icon(bool locked) {
     return QIcon(QPixmap::fromImage(image));
 }
 
-QIcon reticle_icon(bool enabled) {
-    QImage image(24, 24, QImage::Format_ARGB32_Premultiplied);
-    image.fill(Qt::transparent);
-    QPainter painter(&image);
-    painter.setRenderHint(QPainter::Antialiasing);
-    const QColor color(enabled ? QStringLiteral("#63d8c5")
-                               : QStringLiteral("#94a3b8"));
-    painter.setPen(QPen(color, 1.7, Qt::SolidLine, Qt::RoundCap));
-    painter.drawEllipse(QPointF(12, 12), 5.5, 5.5);
-    painter.drawEllipse(QPointF(12, 12), 1.4, 1.4);
-    painter.drawLine(QPointF(12, 2.5), QPointF(12, 7));
-    painter.drawLine(QPointF(12, 17), QPointF(12, 21.5));
-    painter.drawLine(QPointF(2.5, 12), QPointF(7, 12));
-    painter.drawLine(QPointF(17, 12), QPointF(21.5, 12));
-    return QIcon(QPixmap::fromImage(image));
-}
-
 QIcon settings_icon() {
     QImage image(24, 24, QImage::Format_ARGB32_Premultiplied);
     image.fill(Qt::transparent);
@@ -313,8 +297,8 @@ PinnedResultWindow::PinnedResultWindow(
     frame_->setObjectName(QStringLiteral("pinnedFrame"));
     frame_->setProperty("error", false);
     auto* layout = new QVBoxLayout(frame_);
-    layout->setContentsMargins(8, 8, 8, 8);
-    layout->setSpacing(6);
+    layout->setContentsMargins(7, 5, 7, 7);
+    layout->setSpacing(row_gap);
 
     auto* header = new QWidget(frame_);
     header->setObjectName(QStringLiteral("pinnedHeader"));
@@ -325,14 +309,32 @@ PinnedResultWindow::PinnedResultWindow(
     weapon_caption_ = new QLabel(QStringLiteral("L81"), header);
     weapon_caption_->setObjectName(QStringLiteral("pinnedWeaponCaption"));
     weapon_caption_->setAttribute(Qt::WA_TransparentForMouseEvents);
-    weapon_caption_->setStyleSheet(QStringLiteral("color:#c2cfdf;font-size:12px;font-weight:600;"));
+    weapon_caption_->setStyleSheet(QStringLiteral(
+        "color:#83f1d8;background:#163735;border-radius:4px;padding:2px 7px;font-size:12px;font-weight:700;"));
+    weapon_caption_->setFixedHeight(21);
+    weapon_caption_->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
     header_layout->addWidget(weapon_caption_);
+    arc_button_ = new QToolButton(header);
+    arc_button_->setObjectName(QStringLiteral("pinnedArcButton"));
+    arc_button_->setFocusPolicy(Qt::NoFocus);
+    arc_button_->setFixedHeight(24);
+    arc_button_->setStyleSheet(QStringLiteral(
+        "QToolButton{background:#18293a;color:#c5d8ed;border:0;border-radius:5px;"
+        "padding:1px 8px;font-size:11px;font-weight:600;}"
+        "QToolButton:hover{background:#29465b;color:white;}"
+        "QToolButton:pressed{background:#245d59;}"));
+    arc_button_->hide();
+    header_layout->addWidget(arc_button_);
+    connect(arc_button_, &QToolButton::clicked, this, [this] {
+        if (auto toggle = arc_toggle_; toggle && !preferences_.locked) toggle();
+    });
     lock_hint_ = new QLabel(header);
     lock_hint_->setObjectName(QStringLiteral("pinnedLockHint"));
     lock_hint_->setStyleSheet(QStringLiteral("color:#94a8c1;font-size:11px;"));
     lock_hint_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     lock_hint_->hide();
     header_layout->addWidget(lock_hint_, 1);
+    header_layout->addStretch();
     const auto header_button = [header, header_layout](const QString& name) {
         auto* button = new QToolButton(header);
         button->setObjectName(name);
@@ -372,12 +374,13 @@ PinnedResultWindow::PinnedResultWindow(
     mortar_panel_->setAttribute(Qt::WA_TransparentForMouseEvents);
     auto* mortar_layout = new QHBoxLayout(mortar_panel_);
     mortar_layout->setContentsMargins(0, 0, 0, 0);
-    mortar_layout->setSpacing(8);
-    mortar_layout->addWidget(
-        result_card(QStringLiteral("#f0b45d"), wardogs::i18n::text(QStringLiteral("ДАЛЬНОСТЬ")), distance_, &mortar_mil_), 1);
-    mortar_layout->addWidget(result_card(QStringLiteral("#63d8c5"), wardogs::i18n::text(QStringLiteral("АЗИМУТ")), bearing_), 1);
+    mortar_layout->setSpacing(row_gap);
+    mortar_layout->addWidget(result_card(wardogs::i18n::text(QStringLiteral("До цели")), distance_), 9);
+    mortar_layout->addWidget(result_card(wardogs::i18n::text(QStringLiteral("Азимут")), bearing_), 12);
+    mortar_layout->addWidget(result_card(wardogs::i18n::text(QStringLiteral("Установить")), mortar_mil_), 11);
     distance_->setObjectName(QStringLiteral("pinnedDistance"));
     bearing_->setObjectName(QStringLiteral("pinnedBearing"));
+    mortar_mil_->setObjectName(QStringLiteral("pinnedMortarMil"));
     mortar_mil_->setAccessibleName(wardogs::i18n::text(QStringLiteral("Наводка L81 по игровой шкале MIL")));
     mortar_mil_->setToolTip(wardogs::i18n::text(QStringLiteral("MIL — игровая шкала наведения L81, а не расстояние в милях. Значение берётся из таблицы дальности.")));
     layout->addWidget(mortar_panel_);
@@ -386,13 +389,17 @@ PinnedResultWindow::PinnedResultWindow(
     vehicle_panel_->setAttribute(Qt::WA_TransparentForMouseEvents);
     auto* vehicle_layout = new QVBoxLayout(vehicle_panel_);
     vehicle_layout->setContentsMargins(0, 0, 0, 0);
-    vehicle_layout->setSpacing(6);
+    vehicle_layout->setSpacing(row_gap);
     low_ = new VehicleSolutionWidget(wardogs::Arc::low, true);
     high_ = new VehicleSolutionWidget(wardogs::Arc::high, true);
     vehicle_layout->addWidget(low_);
     vehicle_layout->addWidget(high_);
     layout->addWidget(vehicle_panel_);
     vehicle_panel_->hide();
+    context_panel_ = new QWidget(frame_);
+    context_layout_ = new QHBoxLayout(context_panel_);
+    context_layout_->setContentsMargins(3, 0, 3, 0);
+    layout->addWidget(context_panel_);
     context_caption_ = new QLabel;
     context_caption_->setObjectName(QStringLiteral("pinnedContextCaption"));
     context_caption_->setTextFormat(Qt::PlainText);
@@ -400,7 +407,7 @@ PinnedResultWindow::PinnedResultWindow(
     context_caption_->setFixedHeight(18);
     context_caption_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
     context_caption_->setStyleSheet(QStringLiteral("color:#94a8c1;font-size:11px;"));
-    layout->addWidget(context_caption_);
+    context_layout_->addWidget(context_caption_);
     context_caption_->hide();
     workflow_status_ = new QLabel;
     workflow_status_->setObjectName(QStringLiteral("pinnedWorkflowStatus"));
@@ -410,31 +417,35 @@ PinnedResultWindow::PinnedResultWindow(
     workflow_status_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
     workflow_status_->setStyleSheet(QStringLiteral("color:#c2cfdf;font-size:12px;"));
     workflow_status_->setAccessibleName(wardogs::i18n::text(QStringLiteral("Состояние считывания координат")));
-    layout->addWidget(workflow_status_);
+    context_layout_->addWidget(workflow_status_);
     workflow_status_->hide();
+    context_panel_->hide();
     helpers_status_ = new QWidget(frame_);
     helpers_status_->setObjectName(QStringLiteral("pinnedHelpersStatus"));
-    helpers_status_->setFixedHeight(helpers_status_height);
+    helpers_status_->setFixedHeight(helper_height);
     helpers_status_->setAttribute(Qt::WA_TransparentForMouseEvents);
     helpers_status_->setFocusPolicy(Qt::NoFocus);
     auto* helpers_layout = new QVBoxLayout(helpers_status_);
     helpers_layout->setContentsMargins(0, 0, 0, 0);
     helpers_layout->setSpacing(2);
-    const auto helper_label = [this, helpers_layout](const QString& name) {
+    helper_pair_ = new QHBoxLayout;
+    helper_pair_->setSpacing(2);
+    helpers_layout->addLayout(helper_pair_);
+    const auto helper_label = [this](const QString& name, QBoxLayout* row) {
         auto* label = new QLabel(helpers_status_);
         label->setObjectName(name);
         label->setTextFormat(Qt::PlainText);
         label->setTextInteractionFlags(Qt::NoTextInteraction);
         label->setAttribute(Qt::WA_TransparentForMouseEvents);
         label->setFocusPolicy(Qt::NoFocus);
-        label->setFixedHeight(22);
+        label->setFixedHeight(helper_height);
         label->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
-        helpers_layout->addWidget(label);
+        row->addWidget(label);
         return label;
     };
-    build_helper_status_ = helper_label(QStringLiteral("pinnedBuildHelperStatus"));
-    team_helper_status_ = helper_label(QStringLiteral("pinnedTeamPikerStatus"));
-    reload_helper_status_ = helper_label(QStringLiteral("pinnedReloadHelperStatus"));
+    build_helper_status_ = helper_label(QStringLiteral("pinnedBuildHelperStatus"), helper_pair_);
+    team_helper_status_ = helper_label(QStringLiteral("pinnedTeamPikerStatus"), helper_pair_);
+    reload_helper_status_ = helper_label(QStringLiteral("pinnedReloadHelperStatus"), helpers_layout);
     reload_helper_status_->hide();
     layout->addWidget(helpers_status_);
     set_helpers_status(helpers_preferences_, wardogs::GameHelperMode::none);
@@ -483,7 +494,7 @@ void PinnedResultWindow::build_context_menu() {
 
     opacity_slider_ = new JumpSlider(Qt::Horizontal, context_menu_);
     opacity_slider_->setObjectName(QStringLiteral("pinnedOpacitySlider"));
-    opacity_slider_->setProperty("pinnedMenuSlider", true);
+    opacity_slider_->setProperty("opacitySlider", true);
     opacity_slider_->setRange(Preferences::minimum_opacity_percent,
                               Preferences::maximum_opacity_percent);
     opacity_slider_->setValue(preferences_.opacity_percent);
@@ -503,35 +514,6 @@ void PinnedResultWindow::build_context_menu() {
     topmost_button_->setAccessibleName(topmost_button_->text());
     topmost_button_->setChecked(preferences_.always_on_top);
     layout->addWidget(topmost_button_);
-
-    auto* reticle_caption = new QLabel(wardogs::i18n::text(QStringLiteral("Прицел · прозрачность")));
-    reticle_caption->setObjectName(QStringLiteral("muted"));
-    layout->addWidget(reticle_caption);
-
-    auto* ghost_row = new QWidget(context_menu_);
-    ghost_row->setObjectName(QStringLiteral("pinnedGhostRow"));
-    auto* ghost_layout = new QHBoxLayout(ghost_row);
-    ghost_layout->setContentsMargins(0, 0, 0, 0);
-    ghost_layout->setSpacing(8);
-    ghost_layout->setSizeConstraint(QLayout::SetMinimumSize);
-    ghost_button_ = new QToolButton(context_menu_);
-    ghost_button_->setObjectName(QStringLiteral("ghostReticleToggle"));
-    ghost_button_->setProperty("pinnedMenuButton", true);
-    ghost_button_->setCheckable(true);
-    ghost_button_->setAutoRaise(false);
-    ghost_button_->setFixedSize(42, 40);
-    ghost_button_->setIconSize(QSize(22, 22));
-    ghost_layout->addWidget(ghost_button_);
-    ghost_opacity_slider_ = new JumpSlider(Qt::Horizontal, context_menu_);
-    ghost_opacity_slider_->setObjectName(
-        QStringLiteral("ghostReticleOpacitySlider"));
-    ghost_opacity_slider_->setProperty("pinnedMenuSlider", true);
-    ghost_opacity_slider_->setRange(20, 100);
-    ghost_opacity_slider_->setValue(ghost_opacity_percent_);
-    ghost_opacity_slider_->setMinimumWidth(150);
-    ghost_opacity_slider_->setAccessibleName(wardogs::i18n::text(QStringLiteral("Прозрачность прицела")));
-    ghost_layout->addWidget(ghost_opacity_slider_);
-    layout->addWidget(ghost_row);
 
     auto* hotkey_label = new QLabel(wardogs::i18n::text(QStringLiteral("Разблокировать")), context_menu_);
     hotkey_label->setObjectName(QStringLiteral("pinnedUnlockLabel"));
@@ -569,24 +551,6 @@ void PinnedResultWindow::build_context_menu() {
             [this](bool enabled) { set_always_on_top(enabled); });
     connect(opacity_slider_, &QSlider::valueChanged, this,
             [this](int value) { set_opacity_percent(value); });
-    connect(ghost_button_, &QToolButton::toggled,
-            this, [this](bool enabled) {
-                ghost_enabled_ = enabled;
-                ghost_button_->setIcon(reticle_icon(enabled));
-                ghost_button_->setToolTip(enabled
-                    ? wardogs::i18n::text(QStringLiteral("Выключить прицел"))
-                    : wardogs::i18n::text(QStringLiteral("Показать прицел")));
-                if (ghost_enabled_changed_) ghost_enabled_changed_(enabled);
-            });
-    connect(ghost_opacity_slider_, &QSlider::valueChanged,
-            this, [this](int value) {
-                ghost_opacity_percent_ = std::clamp(value, 20, 100);
-                ghost_opacity_slider_->setToolTip(
-                    wardogs::i18n::text(QStringLiteral("Прозрачность прицела: %1%"))
-                        .arg(ghost_opacity_percent_));
-                if (ghost_opacity_changed_)
-                    ghost_opacity_changed_(ghost_opacity_percent_);
-            });
     connect(unlock_hotkey_, &QKeySequenceEdit::editingFinished, this, [this] {
         try {
             const auto parsed = wardogs::parse_hotkey(
@@ -612,41 +576,7 @@ void PinnedResultWindow::build_context_menu() {
     update_lock_control();
     update_unlock_hotkey_control();
     fit_unlock_editor_height();
-    set_ghost_enabled(false);
-    set_ghost_opacity_percent(ghost_opacity_percent_);
     wardogs::i18n::watch(context_menu_);
-}
-
-void PinnedResultWindow::configure_ghost_controls(
-    bool enabled, int opacity_percent,
-    GhostEnabledChanged enabled_changed,
-    GhostOpacityChanged opacity_changed) {
-    ghost_enabled_changed_ = std::move(enabled_changed);
-    ghost_opacity_changed_ = std::move(opacity_changed);
-    set_ghost_enabled(enabled);
-    set_ghost_opacity_percent(opacity_percent);
-}
-
-void PinnedResultWindow::set_ghost_enabled(bool enabled) {
-    ghost_enabled_ = enabled;
-    if (!ghost_button_) return;
-    const QSignalBlocker blocker(ghost_button_);
-    ghost_button_->setChecked(enabled);
-    ghost_button_->setIcon(reticle_icon(enabled));
-    ghost_button_->setToolTip(enabled
-        ? wardogs::i18n::text(QStringLiteral("Выключить прицел"))
-        : wardogs::i18n::text(QStringLiteral("Показать прицел")));
-    ghost_button_->setAccessibleName(ghost_button_->toolTip());
-}
-
-void PinnedResultWindow::set_ghost_opacity_percent(int opacity_percent) {
-    ghost_opacity_percent_ = std::clamp(opacity_percent, 20, 100);
-    if (!ghost_opacity_slider_) return;
-    const QSignalBlocker blocker(ghost_opacity_slider_);
-    ghost_opacity_slider_->setValue(ghost_opacity_percent_);
-    ghost_opacity_slider_->setToolTip(
-        wardogs::i18n::text(QStringLiteral("Прозрачность прицела: %1%"))
-            .arg(ghost_opacity_percent_));
 }
 
 void PinnedResultWindow::update_lock_control() {
@@ -667,6 +597,7 @@ void PinnedResultWindow::update_lock_control() {
 }
 
 void PinnedResultWindow::update_header_controls() {
+    arc_button_->setVisible(vehicle_mode_ && !preferences_.locked && static_cast<bool>(arc_toggle_));
     if (weapon_caption_)
         weapon_caption_->setText(vehicle_mode_ ? QStringLiteral("SPH-2") : QStringLiteral("L81"));
     if (lock_hint_) {
@@ -861,34 +792,20 @@ void PinnedResultWindow::apply_mouse_transparency() {
     }
 }
 
-QWidget* PinnedResultWindow::result_card(const QString& color, const QString& caption,
-                                         QLabel*& value,
-                                         QLabel** secondary) {
+QWidget* PinnedResultWindow::result_card(const QString& caption, QLabel*& value) {
     auto* card = new QFrame;
     card->setObjectName(QStringLiteral("resultCard"));
     auto* layout = new QVBoxLayout(card);
-    layout->setContentsMargins(8, 5, 8, 6);
+    layout->setContentsMargins(4, 3, 4, 4);
     layout->setSpacing(0);
     auto* heading = new QLabel(caption);
     heading->setObjectName(QStringLiteral("pinnedMetricCaption"));
     heading->setAlignment(Qt::AlignCenter);
-    heading->setStyleSheet(QStringLiteral("color:#8da1b9;font-size:10px;font-weight:600;"));
+    heading->setStyleSheet(QStringLiteral("color:#b4c6dc;font-size:11px;font-weight:600;"));
     layout->addWidget(heading);
     value = new QLabel(QStringLiteral("—"));
     value->setAlignment(Qt::AlignCenter);
-    value->setStyleSheet(QStringLiteral(
-        "color:%1;font-family:'Segoe UI';font-size:30px;font-weight:700;")
-                             .arg(color));
     layout->addWidget(value);
-    if (secondary) {
-        *secondary = new QLabel(QStringLiteral("—"));
-        (*secondary)->setObjectName(QStringLiteral("pinnedMortarMil"));
-        (*secondary)->setAlignment(Qt::AlignCenter);
-        (*secondary)->setStyleSheet(QStringLiteral(
-            "color:#e8eef7;font-family:'Segoe UI';font-size:18px;"
-            "font-weight:700;"));
-        layout->addWidget(*secondary);
-    }
     return card;
 }
 
@@ -896,14 +813,11 @@ bool PinnedResultWindow::event(QEvent* event) {
     if (event->type() == QEvent::LanguageChange) {
         update_lock_control();
         update_helpers_status();
-        set_ghost_enabled(ghost_enabled_);
-        set_ghost_opacity_percent(ghost_opacity_percent_);
         if (opacity_slider_)
             opacity_slider_->setToolTip(
                 wardogs::i18n::text(QStringLiteral("Прозрачность карточки: %1%"))
                     .arg(preferences_.opacity_percent));
         update_workflow_status_layout(workflow_status_extra());
-        apply_font_scale();
     }
     if (event->type() == QEvent::HoverMove && !dragging_ && resize_edges_.empty()) {
         const auto* hover = static_cast<QHoverEvent*>(event);
@@ -1024,15 +938,14 @@ bool PinnedResultWindow::flush_preferences() {
 }
 
 void PinnedResultWindow::set_mode(bool vehicle_mode) {
+    if (vehicle_mode == vehicle_mode_) return;
     mortar_panel_->setVisible(!vehicle_mode);
     vehicle_panel_->setVisible(vehicle_mode);
-    if (vehicle_mode != vehicle_mode_) {
-        mode_sizes_[vehicle_mode_] = QSize(width(), height() - workflow_status_extra());
-        vehicle_mode_ = vehicle_mode;
-        const QSize requested = mode_sizes_[vehicle_mode_] + QSize(0, workflow_status_extra());
-        setMinimumSize(minimum_size(vehicle_mode_) + QSize(0, workflow_status_extra()));
-        resize(requested.expandedTo(minimumSize()));
-    }
+    mode_sizes_[vehicle_mode_] = QSize(width(), height() - workflow_status_extra());
+    vehicle_mode_ = vehicle_mode;
+    const QSize requested = mode_sizes_[vehicle_mode_] + QSize(0, workflow_status_extra());
+    setMinimumSize(minimum_size(vehicle_mode_) + QSize(0, workflow_status_extra()));
+    resize(requested.expandedTo(minimumSize()));
     update_header_controls();
     apply_font_scale();
 }
@@ -1042,9 +955,7 @@ void PinnedResultWindow::set_values(const QString& distance,
                                     const QString& mortar_mil) {
     distance_->setText(wardogs::i18n::text(distance));
     bearing_->setText(wardogs::i18n::text(bearing));
-    mortar_mil_->setText(mortar_mil.isEmpty() ? QStringLiteral("—")
-                                               : wardogs::i18n::text(QStringLiteral("Наводка: %1"))
-                                                     .arg(mortar_mil));
+    mortar_mil_->setText(mortar_mil.isEmpty() ? QStringLiteral("—") : mortar_mil);
 }
 
 void PinnedResultWindow::set_vehicle_values(const VehicleSolutionWidget& low,
@@ -1055,9 +966,23 @@ void PinnedResultWindow::set_vehicle_values(const VehicleSolutionWidget& low,
 }
 
 void PinnedResultWindow::set_selected_arc(std::optional<wardogs::Arc> arc) {
+    if (!vehicle_mode_) return;
+    // The usual sync has just copied these flags from the main window.
+    // Avoid a second font search and layout pass for the same selection.
+    if (low_->selected() == (arc == wardogs::Arc::low) &&
+        high_->selected() == (arc == wardogs::Arc::high)) return;
     low_->set_selected(arc == wardogs::Arc::low);
     high_->set_selected(arc == wardogs::Arc::high);
-    if (vehicle_mode_) apply_font_scale();
+    apply_font_scale();
+}
+
+void PinnedResultWindow::configure_arc_control(const std::wstring& hotkey, std::function<void()> toggle) {
+    arc_toggle_ = std::move(toggle);
+    arc_button_->setText(QStringLiteral("⇄  %1  ·  %2")
+        .arg(wardogs::i18n::text(QStringLiteral("Траектория")), QString::fromStdWString(hotkey)));
+    arc_button_->setToolTip(wardogs::i18n::text(QStringLiteral("Переключить настильную / навесную траекторию")));
+    arc_button_->setAccessibleName(arc_button_->toolTip());
+    arc_button_->setVisible(vehicle_mode_ && !preferences_.locked && static_cast<bool>(arc_toggle_));
 }
 
 void PinnedResultWindow::set_error(bool error) {
@@ -1070,15 +995,13 @@ void PinnedResultWindow::set_error(bool error) {
 }
 
 int PinnedResultWindow::workflow_status_extra() const {
-    const int context = context_caption_ && !context_caption_->isHidden()
-        ? context_caption_->height() + 6 : 0;
-    const int workflow = workflow_status_ && !workflow_status_->isHidden()
-        ? workflow_status_->height() + 6 : 0;
+    const int context = context_panel_ && !context_panel_->isHidden()
+        ? context_panel_->height() + row_gap : 0;
     // This always-visible strip owns its own space. Persisted mode_sizes still
     // describe the command canvas, so adding it does not shrink old results or
     // add its height again when the saved card is reconstructed next launch.
-    const int helpers = helpers_status_ ? helpers_status_->height() + 6 : 0;
-    return context + workflow + helpers;
+    const int helpers = helpers_status_ ? helpers_status_->height() + row_gap : 0;
+    return context + helpers;
 }
 
 void PinnedResultWindow::set_helpers_status(
@@ -1130,8 +1053,6 @@ void PinnedResultWindow::update_helpers_status() {
     update(reload_helper_status_, wardogs::i18n::text(QStringLiteral("SPH-2 · перезарядка")),
            helpers_preferences_.reload.hotkey, helpers_preferences_.reload.enabled, wardogs::GameHelperMode::reload);
     reload_helper_status_->setVisible(helpers_preferences_.reload.enabled);
-    helpers_status_->setFixedHeight(helpers_status_height + (helpers_preferences_.reload.enabled ? 24 : 0));
-    fit_helpers_text();
 }
 
 void PinnedResultWindow::fit_helpers_text() {
@@ -1141,10 +1062,24 @@ void PinnedResultWindow::fit_helpers_text() {
     const int available = std::max(1, width() - 36);
     int pixels = std::clamp(qRound(width() / 40.0), 10, 12);
     QFont font(QStringLiteral("Segoe UI"));
-    font.setPixelSize(pixels);
+    font.setPixelSize(10);
     font.setWeight(QFont::Medium);
-    while (pixels > 9 && (QFontMetrics(font).horizontalAdvance(build_helper_status_->text()) > available ||
-                          QFontMetrics(font).horizontalAdvance(team_helper_status_->text()) > available ||
+    // Reserve room for the longest state even while stopped. Toggling a
+    // helper must not make the entire card jump between one and two rows.
+    const auto reserved = [&](const QString& name, const std::wstring& key) {
+        return QFontMetrics(font).horizontalAdvance(QStringLiteral("▶ %1 · %2 · %3")
+            .arg(name, QString::fromStdWString(key), wardogs::i18n::text(QStringLiteral("Работает"))));
+    };
+    const int pair_width = (available - 18) / 2;
+    const bool paired = std::max(reserved(QStringLiteral("Build helper"), helpers_preferences_.build.hotkey),
+                                 reserved(QStringLiteral("Team Piker"), helpers_preferences_.team.hotkey)) <= pair_width;
+    helper_pair_->setDirection(paired ? QBoxLayout::LeftToRight : QBoxLayout::TopToBottom);
+    const int lines = (paired ? 1 : 2) + (helpers_preferences_.reload.enabled ? 1 : 0);
+    helpers_status_->setFixedHeight((helper_height + 2) * lines - 2);
+    const int column_width = paired ? pair_width : available;
+    font.setPixelSize(pixels);
+    while (pixels > 9 && (QFontMetrics(font).horizontalAdvance(build_helper_status_->text()) > column_width ||
+                          QFontMetrics(font).horizontalAdvance(team_helper_status_->text()) > column_width ||
                           (helpers_preferences_.reload.enabled &&
                            QFontMetrics(font).horizontalAdvance(reload_helper_status_->text()) > available)))
         font.setPixelSize(--pixels);
@@ -1156,10 +1091,11 @@ void PinnedResultWindow::fit_helpers_text() {
         const QString background = running ? QStringLiteral("#123c3b")
             : enabled ? QStringLiteral("#172a3b") : QStringLiteral("#14202e");
         const QString border = running ? QStringLiteral("#2faaa0") : QStringLiteral("#24364b");
-        label->setStyleSheet(QStringLiteral(
+        const auto style = QStringLiteral(
             "color:%1;background:%2;border:1px solid %3;border-radius:5px;"
             "padding:2px 6px;font-family:'Segoe UI';font-size:%4px;font-weight:500;")
-                .arg(foreground, background, border).arg(pixels));
+                .arg(foreground, background, border).arg(pixels);
+        if (style != label->styleSheet()) label->setStyleSheet(style);
     }
 }
 
@@ -1167,6 +1103,8 @@ void PinnedResultWindow::set_context_caption(const QString& caption, const QStri
     const int previous_extra = workflow_status_extra();
     const QString localized = wardogs::i18n::text(caption);
     const QString description = detail.isEmpty() ? localized : wardogs::i18n::text(detail);
+    if (context_caption_->text() == localized && context_caption_->toolTip() == description &&
+        context_caption_->isHidden() == caption.isEmpty()) return;
     context_caption_->setText(localized);
     context_caption_->setToolTip(description);
     context_caption_->setAccessibleDescription(description);
@@ -1178,8 +1116,10 @@ void PinnedResultWindow::set_workflow_status(const QString& text, const QString&
     const int previous_extra = workflow_status_extra();
     const bool visible = !text.isEmpty();
     const auto localized = wardogs::i18n::text(text);
-    workflow_status_->setText(localized);
     const QString description = detail.isEmpty() ? localized : wardogs::i18n::text(detail);
+    if (workflow_status_->text() == localized && workflow_status_->toolTip() == description &&
+        workflow_status_->isHidden() == !visible) return;
+    workflow_status_->setText(localized);
     workflow_status_->setToolTip(description);
     workflow_status_->setAccessibleDescription(description);
     workflow_status_->setVisible(visible);
@@ -1191,6 +1131,7 @@ void PinnedResultWindow::update_workflow_status_layout(int previous_extra,
     if (!workflow_status_ || updating_workflow_status_layout_) return;
     updating_workflow_status_layout_ = true;
     const QSize previous_size = size();
+    fit_helpers_text();
     // Release the old fixed height before measuring: QLabel's heightForWidth
     // otherwise includes minimumHeight and can grow but never shrink.
     workflow_status_->setMinimumHeight(0);
@@ -1199,14 +1140,29 @@ void PinnedResultWindow::update_workflow_status_layout(int previous_extra,
     const QMargins layout_padding = frame_->layout()->contentsMargins();
     const int horizontal_padding = frame_padding.left() + frame_padding.right() +
         layout_padding.left() + layout_padding.right();
-    const int text_height = workflow_status_->heightForWidth(
-        std::max(1, width() - horizontal_padding));
-    workflow_status_->setFixedHeight(std::max(18, text_height));
     context_caption_->setMinimumHeight(0);
     context_caption_->setMaximumHeight(QWIDGETSIZE_MAX);
-    const int context_height = context_caption_->heightForWidth(
-        std::max(1, width() - horizontal_padding));
-    context_caption_->setFixedHeight(std::max(18, context_height));
+    const int available = std::max(1, width() - horizontal_padding - 6);
+    const auto text_width = [](const QLabel* label) {
+        return label->isHidden() ? 0 : label->fontMetrics().horizontalAdvance(label->text()) + 6;
+    };
+    const int left = text_width(context_caption_), right = text_width(workflow_status_);
+    const bool inline_status = left && right && left + right + 12 <= available &&
+        !workflow_status_->text().contains('\n') && !context_caption_->text().contains('\n');
+    context_layout_->setDirection(inline_status ? QBoxLayout::LeftToRight : QBoxLayout::TopToBottom);
+    context_layout_->setSpacing(inline_status ? 12 : 0);
+    context_layout_->setStretch(0, inline_status ? left : 0);
+    context_layout_->setStretch(1, inline_status ? right : 0);
+    workflow_status_->setAlignment((inline_status ? Qt::AlignRight : Qt::AlignLeft) | Qt::AlignVCenter);
+    const auto fit = [&](QLabel* label) {
+        if (label->isHidden()) return 0;
+        const int h = std::max(18, label->heightForWidth(available));
+        label->setFixedHeight(h);
+        return h;
+    };
+    const int context = fit(context_caption_), workflow = fit(workflow_status_);
+    context_panel_->setFixedHeight(inline_status ? std::max(context, workflow) : context + workflow);
+    context_panel_->setVisible(context + workflow > 0);
     const int extra = workflow_status_extra();
     const int difference = extra - previous_extra;
     setMinimumSize(minimum_size(vehicle_mode_) + QSize(0, extra));
@@ -1267,7 +1223,6 @@ void PinnedResultWindow::resize_from_pointer(QPoint pointer) {
 void PinnedResultWindow::apply_font_scale() {
     if (applying_font_scale_) return;
     applying_font_scale_ = true;
-    fit_helpers_text();
     const auto base = default_size(vehicle_mode_);
     const auto requested_scale = [&] {
         return std::clamp(
@@ -1318,18 +1273,15 @@ void PinnedResultWindow::apply_font_scale() {
         return;
     }
     font_scale_ = requested_scale();
-    const int size = std::max(22, qRound(30 * font_scale_));
-    distance_->setStyleSheet(QStringLiteral(
-        "color:#f0b45d;font-family:'Segoe UI';font-size:%1px;font-weight:700;")
-                                 .arg(size));
-    bearing_->setStyleSheet(QStringLiteral(
-        "color:#63d8c5;font-family:'Segoe UI';font-size:%1px;font-weight:700;")
-                                .arg(size));
-    const int mil_size = std::max(15, qRound(18 * font_scale_));
-    mortar_mil_->setStyleSheet(QStringLiteral(
-        "color:#e8eef7;font-family:'Segoe UI';font-size:%1px;"
-        "font-weight:700;")
-                                   .arg(mil_size));
+    const int size = std::max(16, qRound(22 * font_scale_));
+    const auto metric = [size](QLabel* value, const QString& color) {
+        const auto style = QStringLiteral(
+            "color:%1;font-family:'Segoe UI';font-size:%2px;font-weight:700;").arg(color).arg(size);
+        if (style != value->styleSheet()) value->setStyleSheet(style);
+    };
+    metric(distance_, QStringLiteral("#f6c478"));
+    metric(bearing_, QStringLiteral("#75e5d0"));
+    metric(mortar_mil_, QStringLiteral("#f4f8ff"));
     applying_font_scale_ = false;
 }
 
@@ -1337,7 +1289,6 @@ void PinnedResultWindow::resizeEvent(QResizeEvent* event) {
     QWidget::resizeEvent(event);
     if (!applying_font_scale_ && !updating_workflow_status_layout_) {
         update_workflow_status_layout(workflow_status_extra(), false);
-        if (low_) apply_font_scale();
     }
     mode_sizes_[vehicle_mode_] = QSize(width(), std::max(1, height() - workflow_status_extra()));
 }
