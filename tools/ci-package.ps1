@@ -88,6 +88,7 @@ $required = @(
     'models\LICENSE.PaddleOCR.txt', 'licenses\onnxruntime\LICENSE.txt',
     'licenses\onnxruntime\ThirdPartyNotices.txt', 'licenses\qt\LGPL-3.0.txt',
     'licenses\qt\GPL-3.0.txt', 'licenses\zstd\LICENSE.txt',
+    'licenses\libwebp\COPYING', 'licenses\libwebp\PATENTS',
     'licenses\qt-translations\QT-TRANSLATIONS-NOTICE.md'
 )
 foreach ($relative in $required) {
@@ -104,7 +105,9 @@ foreach ($qtDll in @('Qt6Core.dll', 'Qt6Gui.dll', 'Qt6Widgets.dll')) {
         throw "Corresponding-source packaging requires Qt $qtVersion; $qtDll reports $installedQtVersion."
     }
 }
-if (@(Get-ChildItem -LiteralPath $PackageDirectory -Filter '*.wdt' -File -Recurse).Count -ne 0) {
+if (@(Get-ChildItem -LiteralPath $PackageDirectory -File -Recurse | Where-Object {
+    $_.Extension -in @('.wdt', '.wdgrid') -or $_.Name -eq 'embedded-terrain.local'
+}).Count -ne 0) {
     throw 'Community game terrain data must not be bundled in the public application package.'
 }
 foreach ($name in @('README.md', 'README.en.md', 'Launch.ps1')) {
@@ -280,7 +283,7 @@ try {
             }
             foreach ($entry in $sourceZip.Entries) {
                 if ($entry.FullName -match '/(?:analysis|App|dist|\.recovery|\.tools|build|out)/' -or
-                    $entry.FullName -match '/source/terrain-packs/[^/]+\.wdt$') {
+                    $entry.FullName -match '/source/terrain-packs/[^/]+\.wdt$|\.wdgrid$|/embedded-terrain\.local$') {
                     throw "A private or generated path entered the source archive: $($entry.FullName)"
                 }
             }

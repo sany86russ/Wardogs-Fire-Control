@@ -200,7 +200,7 @@ int wmain(int argc, wchar_t** argv) {
             const auto discovery = wardogs::discover_terrain_maps(std::filesystem::path(argv[1]));
             verified_discovery_us = std::chrono::duration<double, std::micro>(Clock::now() - started).count();
             if (discovery.installed.size() != wardogs::official_terrain_maps().size() || !discovery.problems.empty())
-                throw std::runtime_error("Benchmark directory must contain all three verified official maps");
+                throw std::runtime_error("Benchmark directory must contain all verified terrain packages");
             for (const auto& map : discovery.installed) terrain.append(terrain_benchmarks(map));
         }
         QJsonObject result{{"schema", "wardogs-calculation-benchmark-v1"},

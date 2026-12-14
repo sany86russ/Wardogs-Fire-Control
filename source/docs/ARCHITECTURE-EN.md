@@ -67,7 +67,7 @@ Based on [Rico217 / Ricoz217's MIT project](https://github.com/Ricoz217/WarDogs_
 
 Qt is dynamically linked. Python is used to check and update translation catalogs; it is unnecessary for ordinary application use. Original and third-party licenses are retained. Map data carries `TERRAIN_DATA_NOTICE.md`; it does not become the fork's property.
 
-The distributable does not contain community `.wdt` files. Previously obtained local packages are verified and installed in `%LOCALAPPDATA%/WardogsFireControl/terrain-packs` and survive App updates. A valid App package takes precedence, then a user package; damaged files are not treated as ready data. Copied bytes are checked before atomic publication of the local file. The current map name is not extracted from the game: the player selects it and confirms the previous selection at launch. See `TERRAIN_DATA_NOTICE.md`.
+At startup TerrainSyncController checks four maps on a worker, reads the GitHub catalog and retrieves required Wardogs Zone grids over HTTPS. At equal revision the order is embedded WDT, portable WDT, user WDT, then compact grid. QSaveFile commits verified grids in %LOCALAPPDATA%/WardogsFireControl/terrain-packs/auto. The player still confirms the current map. See TERRAIN_DATA_NOTICE.md.
 
 ## Main modules
 

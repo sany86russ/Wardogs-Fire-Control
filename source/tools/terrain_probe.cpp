@@ -1,9 +1,12 @@
 #include "wardogs/terrain_package.hpp"
+#include "wardogs/terrain_sync.hpp"
 
+#include <QCoreApplication>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <filesystem>
@@ -14,18 +17,56 @@
 #include <string_view>
 
 int wmain(int argc, wchar_t** argv) {
+    if (argc == 3 && std::wstring_view(argv[1]) == L"--sync") {
+        int qt_argc = 1;
+        auto executable = QString::fromWCharArray(argv[0]).toLocal8Bit();
+        char* qt_args[] = {executable.data(), nullptr};
+        QCoreApplication app(qt_argc, qt_args);
+        try {
+            const std::filesystem::path destination(argv[2]);
+            const auto result = wardogs::synchronize_terrain(destination / L"portable", destination, {});
+            QJsonArray maps;
+            for (const auto& map : result.available.installed) {
+                wardogs::TerrainPackage package(map.path);
+                const auto centre = package.height_at({81.6, 81.6});
+                if (!centre || !std::isfinite(*centre)) throw std::runtime_error("Invalid grid centre");
+                maps.append(QJsonObject{{"id", QString::fromStdString(package.map_id())},
+                    {"revision", map.spec.revision}, {"centre_m", *centre}});
+            }
+            const QJsonObject report{{"maps", maps}, {"saved", result.saved},
+                                      {"catalog_online", result.online_catalog},
+                                      {"failed", static_cast<int>(result.failed.size())}};
+            std::cout << QJsonDocument(report).toJson(QJsonDocument::Compact).toStdString() << '\n';
+            return result.failed.empty() && maps.size() == 4 ? 0 : 1;
+        } catch (const std::exception& error) {
+            std::cerr << error.what() << '\n';
+            return 1;
+        }
+    }
+    auto specs = wardogs::official_terrain_maps();
+    if (argc >= 3 && std::wstring_view(argv[1]) == L"--map") {
+        const auto id = QString::fromWCharArray(argv[2]).toStdString();
+        std::erase_if(specs, [&](const auto& spec) { return spec.map_id != id; });
+        if (specs.size() != 1) {
+            std::cerr << "Unknown terrain map\n";
+            return 2;
+        }
+        argc -= 2;
+        argv += 2;
+    }
     const bool install = argc >= 2 && std::wstring_view(argv[1]) == L"--install";
     if ((!install && argc != 2) || (install && argc != 3 && argc != 4)) {
-        std::cerr << "usage: terrain_probe <terrain-packs-directory>\n"
-                     "       terrain_probe --install <local-source-directory> [destination-directory]\n";
+        std::cerr << "usage: terrain_probe --sync <destination-directory>\n"
+                     "       terrain_probe [--map <id>] <terrain-packs-directory>\n"
+                     "       terrain_probe [--map <id>] --install <local-source-directory> [destination-directory]\n";
         return 2;
     }
     try {
         const auto destination = install && argc == 3 ? wardogs::user_terrain_directory() :
             std::filesystem::path(argv[install ? 3 : 1]);
-        const auto discovery = install ? wardogs::install_terrain_maps(argv[2], destination) :
-            wardogs::discover_terrain_maps(destination);
-        if (discovery.installed.size() != wardogs::official_terrain_maps().size())
+        const auto discovery = install ? wardogs::install_terrain_maps(argv[2], destination, specs) :
+            wardogs::discover_terrain_maps(destination, specs);
+        if (discovery.installed.size() != specs.size() || !discovery.problems.empty())
             throw std::runtime_error("Не все поддерживаемые карты установлены и прошли проверку SHA-256");
         QJsonArray maps;
         for (const auto& installed : discovery.installed) {

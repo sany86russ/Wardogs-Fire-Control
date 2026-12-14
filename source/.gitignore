@@ -1,4 +1,5 @@
 /build/
+*.wdgrid
 /out/
 /.vs/
 /.cache/

@@ -73,6 +73,19 @@ int main(int argc, char* argv[]) {
     QCoreApplication application(argc, argv);
     const std::filesystem::path fixture{WARDOGS_TERRAIN_TEST_PACKAGE};
     const auto digest = wardogs::sha256_file(fixture);
+    const auto& catalog = wardogs::official_terrain_maps();
+    int sabatulo_count = 0;
+    for (const auto& spec : catalog) {
+        if (spec.map_id != "sabatulo") continue;
+        ++sabatulo_count;
+        check(spec.filename == L"sabatulo.wdt" && spec.sha256 ==
+              "f0e408b9a3046ea76cb38567ad8ca26b6ddef9875c3541b76e0abd7adcafa443",
+              "Sabatulo has a distinct file and a pinned offline package digest");
+    }
+    check(sabatulo_count == 1, "there is exactly one Sabatulo entry");
+    check(catalog.size() == 4 && catalog.front().map_id == "bakurani" &&
+        catalog.front().sha256 == "f57c50ff306be475ca87e563146af3dadc55813d5802ef4dac6e8b53a038f29f",
+        "the old Bakurani digest no longer qualifies as current terrain");
     check(digest.size() == 64, "SHA-256 is returned as 64 hexadecimal digits");
 
     wardogs::TerrainPackage terrain(fixture, 1);
@@ -109,6 +122,22 @@ int main(int argc, char* argv[]) {
     const auto temporary = std::filesystem::temp_directory_path() /
         (L"wardogs-terrain-test-" + std::to_wstring(GetCurrentProcessId()));
     std::filesystem::create_directories(temporary);
+    auto resource = wardogs::TerrainMapSpec{"test-map", L"Fixture", L"terrain_test.wdt", digest};
+    const auto embedded = wardogs::discover_available_terrain_maps(temporary, temporary, {resource});
+    check(embedded.installed.size() == 1 && embedded.installed.front().embedded() &&
+          embedded.problems.empty(), "verified built-in terrain needs no local file");
+    if (!embedded.installed.empty()) {
+        wardogs::TerrainPackage installed(embedded.installed.front().path, 1);
+        close(installed.height_at({0.5, 0.5}).value_or(0), -8.0, "Qt resources support random WDT reads");
+        close(installed.height_at({2.5, 0.5}).value_or(0), 2.0, "resource reads span chunks");
+    }
+    resource.map_id = "wrong-map";
+    check(wardogs::discover_available_terrain_maps(temporary, temporary, {resource}).installed.empty(),
+          "embedded terrain checks identity");
+    resource.map_id = "test-map";
+    resource.sha256 = std::string(64, '0');
+    check(wardogs::discover_available_terrain_maps(temporary, temporary, {resource}).installed.empty(),
+          "embedded terrain checks the digest");
     const auto valid_path = temporary / L"valid.wdt";
     const auto damaged_path = temporary / L"damaged.wdt";
     std::filesystem::copy_file(fixture, valid_path,
@@ -130,6 +159,16 @@ int main(int argc, char* argv[]) {
 
     const std::vector install_specs{specs.front()};
     const auto cache_directory = temporary / L"user-cache";
+    const auto single_import = wardogs::install_terrain_maps(temporary, temporary / L"single",
+        {specs.front(), specs.back()});
+    check(single_import.installed.size() == 1 && single_import.problems.empty(),
+          "a single map add-on can be imported without unrelated packages");
+    const auto mixed = wardogs::install_terrain_maps(temporary, temporary / L"mixed", specs);
+    check(mixed.installed.size() == 1 && mixed.problems.size() == 1,
+          "partial import preserves diagnostics for a corrupt package");
+    const auto empty_import = wardogs::install_terrain_maps(temporary / L"empty", cache_directory, specs);
+    check(empty_import.installed.empty() && !empty_import.problems.empty(),
+          "no matching file still reports a failed import");
     const auto installed = wardogs::install_terrain_maps(temporary, cache_directory, install_specs);
     check(installed.installed.size() == 1 && installed.problems.empty(),
           "local import installs only a verified package into the independent user cache");

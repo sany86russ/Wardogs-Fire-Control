@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "maps": {
+    "bakurani": { "revision": 1, "bytes": 1827732, "sha256": "e92f487142e7cc7f45e54ad784dc675b6cdd7a83ee55feb124dd6be9c730534c" },
+    "ozeti": { "revision": 1, "bytes": 1193574, "sha256": "a1ac244c5acbf9b0dd656ababecee23b0ea9ec83dc0bef9dc1bf0abc071e69ad" },
+    "zestafona": { "revision": 1, "bytes": 1833508, "sha256": "c5373db82dffd4ed60cda66735f55e126d5e3913fd68651d9177363810bef2b8" },
+    "sabatulo": { "revision": 1, "bytes": 1562430, "sha256": "74206b5a905e4ea6500f1fb4973dff0ed75ec2087e1fb9800ae0249d3060202b" }
+  }
+}

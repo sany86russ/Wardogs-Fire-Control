@@ -6,15 +6,13 @@ This application distributes the following third-party components:
 - **PP-OCRv6 recognition model**, from PaddleOCR/RapidOCR, Apache License 2.0. The model license is distributed beside the model as `models/LICENSE.PaddleOCR.txt`.
 - **Qt 6.8**, dynamically linked under the GNU Lesser General Public License version 3. The LGPL and GPL license texts are under `licenses/qt/` in release packages.
 - **Zstandard 1.5.7**, Copyright Meta Platforms, Inc. and contributors, BSD 3-Clause License. Only the decompression and common sources are statically linked. Its license is under `licenses/zstd/` in release packages.
+- **libwebp 1.6.0**, WebP authors, BSD 3-Clause License. The static decoder reads compact elevation grids. See `licenses/libwebp/COPYING` and `licenses/libwebp/PATENTS`.
 
 The application loads only the recognition model. It does not distribute or execute RapidOCR's text detection or direction-classification models.
 
 ## Terrain data
 
-The `.wdt` terrain packages are derived from Terrain3D
-elevation datasets published by the unofficial community project **WARDOGS
-Artillery Calculator**, maintained by Apollyon. Source and rights information is
-provided in `TERRAIN_DATA_NOTICE.md`. Community terrain data is not included in
-the public source repository or portable release packages: redistribution rights
-have not been confirmed. Users may import lawfully obtained compatible data
-locally. Such data is not relicensed under the application's MIT license.
+The application can download compact elevation grids from Wardogs Zone and
+use compatible local WDT packages. See `TERRAIN_DATA_NOTICE.md` for the
+sources and terms of each dataset. The public repository and portable releases
+exclude game data. The application license grants no rights to those datasets.
