@@ -510,6 +510,34 @@ Invoke-Test 'installed manifest cannot claim user preferences or height data' {
     Assert-True (-not (Test-Path -LiteralPath $fixture.Context.Backup)) 'Unsafe old manifest entered a transaction.'
 }
 
+Invoke-Test 'component repair fills gaps and leaves installed files and user data intact' {
+    $fixture = New-TestFixture 'component-repair'
+    Complete-TestArchive $fixture
+    Copy-Item -LiteralPath (Join-Path $fixture.Candidate 'package-manifest.json') -Destination $fixture.Install -Force
+    $model = 'models/PP-OCRv6_rec_small.onnx'
+    $target = Join-Path $fixture.Install $model
+    $prior = Get-WardogsFileHash (Join-Path $fixture.Install 'Qt6Core.dll')
+    [IO.File]::Delete($target)
+    Restore-WardogsMissingFiles $fixture.Context @($model, 'Qt6Core.dll')
+    Assert-True ((Get-WardogsFileHash $target) -eq (Get-WardogsFileHash (Join-Path $fixture.Candidate $model))) 'OCR recovery mismatch.'
+    Assert-True ((Get-WardogsFileHash (Join-Path $fixture.Install 'Qt6Core.dll')) -eq $prior) 'Recovery overwrote a local library.'
+    Assert-True ([IO.File]::ReadAllText((Join-Path $fixture.Install 'settings.ini')) -ceq 'user preferences') 'Recovery changed user data.'
+    Assert-Fails { Restore-WardogsMissingFiles $fixture.Context @('settings.ini') } 'outside the recovery list'
+    Assert-Fails { Restore-WardogsMissingFiles $fixture.Context @('..\Qt6Core.dll') } 'outside the recovery list'
+}
+
+Invoke-Test 'component repair rejects mismatched release and archive hashes' {
+    $fixture = New-TestFixture 'component-repair-mismatch'
+    Complete-TestArchive $fixture
+    $target = Join-Path $fixture.Install 'Qt6Network.dll'
+    [IO.File]::Delete($target)
+    Assert-Fails { Restore-WardogsMissingFiles $fixture.Context @('Qt6Network.dll') } 'does not match the installed release'
+    $fixture.Context.Sha256 = 'f' * 64
+    Assert-Fails { Restore-WardogsMissingFiles $fixture.Context @('Qt6Network.dll') } 'SHA-256'
+    Assert-True (-not (Test-Path -LiteralPath $target)) 'Unverified component was installed.'
+    Assert-Fails { Get-WardogsRecoveryAsset '3.0.0' 'https://example.org' 1MB $null } 'Invalid component release'
+}
+
 Invoke-Test 'junctions in installation directories are rejected' {
     $fixture = New-TestFixture 'junction'
     $target = Join-Path $fixture.Root 'junction-target'

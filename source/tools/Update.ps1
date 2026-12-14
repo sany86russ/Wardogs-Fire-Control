@@ -314,6 +314,122 @@ function Open-WardogsVerifiedArchive {
     } catch { $zip.Dispose(); throw }
 }
 
+function Get-WardogsRecoveryAsset {
+    param([string]$Release, [string]$Name, [long]$Limit, [object]$Notice)
+    if ($Release -cnotmatch '^[0-9]+\.[0-9]+\.[0-9]+$' -or
+            $Name -cnotin @('SHA256SUMS.txt', "WardogsFireControl-v$Release-win-x64.zip")) {
+        throw 'Invalid component release or filename.'
+    }
+    Add-Type -AssemblyName System.Net.Http
+    $handler = [Net.Http.HttpClientHandler]::new()
+    $handler.AllowAutoRedirect = $false
+    $handler.UseCookies = $false
+    $client = [Net.Http.HttpClient]::new($handler)
+    $client.MaxResponseContentBufferSize = $Limit
+    $client.Timeout = [TimeSpan]::FromSeconds(120)
+    $client.DefaultRequestHeaders.UserAgent.ParseAdd("WardogsFireControl/$Release")
+    $url = [Uri]"https://github.com/sany86russ/Wardogs-Fire-Control/releases/download/v$Release/$Name"
+    try {
+        for ($hop = 0; $hop -le 3; $hop++) {
+            $task = $client.GetAsync($url)
+            while (-not $task.IsCompleted) {
+                if ($Notice) {
+                    [Windows.Forms.Application]::DoEvents()
+                    if (-not $Notice.Visible) {
+                        $client.CancelPendingRequests()
+                        throw 'Download cancelled.'
+                    }
+                }
+                Start-Sleep -Milliseconds 60
+            }
+            $response = $task.GetAwaiter().GetResult()
+            try {
+                if ([int]$response.StatusCode -eq 200) {
+                    $bytes = $response.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult()
+                    if (-not $bytes.Length -or $bytes.Length -gt $Limit) { throw 'Invalid release asset size.' }
+                    return ,$bytes
+                }
+                if ([int]$response.StatusCode -notin @(301,302,303,307,308)) {
+                    throw "Release download failed (HTTP $([int]$response.StatusCode))."
+                }
+                $url = $response.Headers.Location
+                if (-not $url -or -not $url.IsAbsoluteUri -or $url.Scheme -ne 'https' -or
+                        -not $url.IsDefaultPort -or $url.UserInfo -or $url.Fragment -or
+                        $url.Host -notin @('release-assets.githubusercontent.com',
+                            'objects.githubusercontent.com', 'github-releases.githubusercontent.com')) {
+                    throw 'Untrusted release redirect.'
+                }
+            } finally { $response.Dispose() }
+        }
+        throw 'Too many release redirects.'
+    } finally { $client.Dispose() }
+}
+
+function Restore-WardogsMissingFiles {
+    param([object]$Context, [string[]]$Missing)
+    $verified = Open-WardogsVerifiedArchive $Context
+    try {
+        $local = Get-WardogsChildPath $Context.Install 'package-manifest.json'
+        if ((Get-Item -LiteralPath $local).Length -gt $script:MaximumManifestBytes -or
+                [IO.File]::ReadAllText($local) -cne $verified.ManifestJson) {
+            throw 'The downloaded package does not match the installed release.'
+        }
+        foreach ($name in $Missing) {
+            $key = $name.Replace('\', '/')
+            if ($key -cnotin @('Qt6Core.dll','Qt6Gui.dll','Qt6Widgets.dll','Qt6Network.dll',
+                    'onnxruntime.dll','platforms/qwindows.dll','tls/qschannelbackend.dll',
+                    'models/PP-OCRv6_rec_small.onnx','msvcp140.dll','msvcp140_1.dll',
+                    'msvcp140_2.dll','vcruntime140.dll','vcruntime140_1.dll')) {
+                throw 'Component is outside the recovery list.'
+            }
+            $target = Get-WardogsChildPath $Context.Install $key
+            if (Test-Path -LiteralPath $target) { continue }
+            $entry = $verified.Entries[$key]
+            $file = @($verified.Manifest.files | Where-Object { $_.path -ceq $key })
+            if (-not $entry -or $file.Count -ne 1) { throw "Component unavailable: $key" }
+            $staged = Join-Path $Context.Work ([Guid]::NewGuid().ToString('N') + '.part')
+            $output = [IO.File]::Open($staged, 'CreateNew', 'Write', 'None')
+            try {
+                try {
+                    $inputStream = $entry.Open()
+                    try { $digest = Get-WardogsBoundedStreamHash $inputStream $file[0].length $output }
+                    finally { $inputStream.Dispose() }
+                } finally { $output.Dispose() }
+                if ($digest -ine $file[0].sha256) { throw "Component verification failed: $key" }
+                [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($target))
+                [void](Assert-WardogsPathWithoutReparse $target)
+                # Atomic, same-volume move. Never replace a file or a user's custom library.
+                [IO.File]::Move($staged, $target)
+            } finally { if ([IO.File]::Exists($staged)) { [IO.File]::Delete($staged) } }
+        }
+    } finally { $verified.Zip.Dispose() }
+}
+
+function Restore-WardogsComponents {
+    param([string]$Root, [string]$Release, [string[]]$Missing, [object]$Notice)
+    if (-not $Missing.Count) { return }
+    Assert-WardogsExecutable (Get-WardogsChildPath $Root 'WarDogsDistanceCalculator.exe') $Release
+    $name = "WardogsFireControl-v$Release-win-x64.zip"
+    $checksums = [Text.Encoding]::UTF8.GetString((Get-WardogsRecoveryAsset $Release 'SHA256SUMS.txt' 64KB $Notice))
+    $pattern = '(?m)^([a-fA-F0-9]{64})[ \t]+\*?' + [regex]::Escape($name) + '\r?$'
+    $match = [regex]::Matches($checksums, $pattern)
+    if ($match.Count -ne 1) { throw 'The release must include exactly one application checksum.' }
+    $work = Join-Path $Root ('.wardogs-update-' + [Guid]::NewGuid().ToString('N'))
+    [void](New-Item -ItemType Directory -Path $work)
+    $archive = $null
+    try {
+        $context = Get-WardogsContext $Root $work $match[0].Groups[1].Value $Release
+        $bytes = Get-WardogsRecoveryAsset $Release $name 160MB $Notice
+        $stream = [IO.File]::Open($context.Archive, 'CreateNew', 'Write', 'None')
+        $archive = $context.Archive
+        try { $stream.Write($bytes, 0, $bytes.Length) } finally { $stream.Dispose() }
+        Restore-WardogsMissingFiles $context $Missing
+    } finally {
+        if ($archive) { [IO.File]::Delete($archive) }
+        [IO.Directory]::Delete($work, $false)
+    }
+}
+
 function Assert-WardogsStagedPackage {
     param([object]$Context, [object]$Verified)
     Assert-WardogsDirectoryTree $Context.Stage

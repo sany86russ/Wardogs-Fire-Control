@@ -42,6 +42,61 @@ try {
             $required += @('Qt6Network.dll', 'tls\qschannelbackend.dll', 'Update.ps1')
         }
     }
+    # A complete portable install starts without a component download.
+    # The EXE, launcher, manifest and updater are the local recovery base.
+    $missing = @($required | Where-Object {
+        -not (Test-Path -LiteralPath (Join-Path $launchDirectory $_) -PathType Leaf)
+    })
+    if ($Portable -and $missing.Count -and $missing -notcontains 'WarDogsDistanceCalculator.exe' -and
+            $missing -notcontains 'Update.ps1' -and $launchVersionInfo.FileMajorPart -ge 3) {
+        $manifestPath = Join-Path $launchDirectory 'package-manifest.json'
+        $helperPath = Join-Path $launchDirectory 'Update.ps1'
+        if ((Test-Path -LiteralPath $manifestPath -PathType Leaf) -and
+                (Get-Item -LiteralPath $manifestPath).Length -le 5MB) {
+            $manifest = [IO.File]::ReadAllText($manifestPath) | ConvertFrom-Json
+            $helperEntry = @($manifest.files | Where-Object { $_.path -ceq 'Update.ps1' })
+            if ($helperEntry.Count -ne 1 -or $helperEntry[0].sha256 -ine (Get-FileHash -LiteralPath $helperPath -Algorithm SHA256).Hash) {
+                if ($launchEnglish) { throw 'The recovery helper failed verification. Extract the complete release again.' }
+                throw 'Файл восстановления не прошёл проверку. Распакуйте полный архив программы заново.'
+            }
+            $notice = $null
+            try {
+                if (-not $NoDialog) {
+                    Add-Type -AssemblyName System.Windows.Forms
+                    $notice = [Windows.Forms.Form]::new()
+                    $notice.Text = 'WARDOGS Fire Control'
+                    $notice.StartPosition = 'CenterScreen'
+                    $notice.FormBorderStyle = 'FixedDialog'
+                    $notice.MaximizeBox = $false
+                    $notice.MinimizeBox = $false
+                    $notice.ClientSize = [Drawing.Size]::new(445, 96)
+                    $message = [Windows.Forms.Label]::new()
+                    $message.SetBounds(18, 14, 410, 42)
+                    $message.Text = if ($launchEnglish) {
+                        "Downloading and verifying missing components from GitHub…`r`nClose this window to cancel."
+                    } else {
+                        "Загружаем и проверяем недостающие компоненты с GitHub…`r`nЧтобы отменить загрузку, закройте окно."
+                    }
+                    $bar = [Windows.Forms.ProgressBar]::new()
+                    $bar.SetBounds(18, 61, 409, 15)
+                    $bar.Style = 'Marquee'
+                    $notice.Controls.AddRange(@($message, $bar))
+                    $notice.Show()
+                    $notice.Refresh()
+                }
+                & {
+                    . $helperPath
+                    Restore-WardogsComponents $launchDirectory $launchVersionInfo.FileVersion $missing $notice
+                }
+            } catch {
+                if ($notice -and -not $notice.Visible) { exit 0 }
+                if ($launchEnglish) { throw "Component recovery failed. Check your connection or extract the full release.`n$($_.Exception.Message)" }
+                throw "Не удалось восстановить компоненты. Проверьте соединение или распакуйте полный архив.`n$($_.Exception.Message)"
+            } finally {
+                if ($notice) { $notice.Dispose() }
+            }
+        }
+    }
     foreach ($relative in $required) {
         if (-not (Test-Path -LiteralPath (Join-Path $launchDirectory $relative) -PathType Leaf)) {
             if ($launchEnglish) {
