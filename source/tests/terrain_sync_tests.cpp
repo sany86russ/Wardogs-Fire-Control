@@ -22,15 +22,16 @@ int main(int argc, char** argv) {
     if (!root.isValid()) return 2;
     const std::filesystem::path base(root.path().toStdWString());
     const auto local = base / L"user";
-    // Synthetic lossless 2048-square grid. All codes are 9 (+2 m) except
-    // the top-left no-data vertex. No game files or network required.
+    // Synthetic 2048-square grid. Code 9 (+2 m) except no-data at (0,0)
+    // and the three neighbours beyond Ozeti's last valid vertex (2027,2027).
     const auto data = QByteArray::fromHex(
-        "52494646d6000000574542505650384cc90000002fffc7ff010f300911f31f0632691bffa63b05"
-        "bb13d1ff6cfce73ffff9cf7ffef39ffffce73ffff9cf7ffef39ffffce73ffff9cf7ffef39ffffc"
-        "e73ffff9cf7ffef39ffffce73ffff9cf7ffef39ffffce73ffff9cf7ffef39ffffce73ffff9cf7f"
-        "fef39ffffce73ffff9cf7ffef39ffffce73ffff9cf7ffef39ffffce73ffff9cf7ffef39ffffce7"
-        "3ffff9cf7ffef39ffffce73ffff9cf7ffef39ffffce73ffff9cf7ffef39ffffce73ffff9cf7ffe"
-        "f39ffffce73ffff9cf7ffef39ffffce73ffff9cf7ffef39fffef00");
+        "52494646f0000000574542505650384ce30000002fffc7ff010f300911f31f064591a446fe95f2"
+        "c40148c89d8ee8ff0454f33ffff33ffff33ffff33ffff33ffff33ffff33ffff33ffff33ffff33f"
+        "fff33ffff33ffff33ffff33ffff33ffff33ffff33ffff33ffff33ffff33ffff33ffff33ffff33f"
+        "fff33ffff33ffff33ffff33ffff33ffff33ffff33ffff33ffff33ffff33ffff33ffff33ffff33f"
+        "fff33ffff33ffff33ffff33ffff33ffff33ffff33ffff33ffff33ffff33ffff33ffff33ffff33f"
+        "fff33ffff33ffff33ffff33ffff33ffff33ffff33ffff33ffff33ffff33ffff33ffff33ffff33f"
+        "fff33fffc3630e5f0c1fffef8100");
     const auto digest = QCryptographicHash::hash(data, QCryptographicHash::Sha256).toHex();
     int revision = 2, requests = 0, progress = 0;
     bool broken = false, offline = false, corrupt = false;
@@ -73,6 +74,11 @@ int main(int argc, char** argv) {
     wardogs::TerrainPackage grid(file);
     check(grid.height_at({81.6, 81.6}) == 83 && !grid.height_at({0, 163.2}) &&
           !grid.height_at({163.21, 100}), "height units, missing data and coverage");
+    wardogs::TerrainPackage ozeti(wardogs::grid_cache_path(local, "ozeti"));
+    check(ozeti.height_at({161.56640625, 1.63359375}) == -1035 &&
+          ozeti.height_at({161.58, 1.62}) == -1035 &&
+          !ozeti.height_at({161.59, 1.62}) && !ozeti.height_at({161.58, 1.61}),
+          "Ozeti retains the last valid cell without interpolating the no-data border");
     result = sync();
     check(!requests && !progress && result.available.installed.size() == 4, "no re-download or dialog");
     offline = true;

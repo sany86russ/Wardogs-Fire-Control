@@ -204,11 +204,19 @@ struct TerrainPackage::Impl {
             global_quad_offset_x = border * factor_x - 0.5;
             global_quad_offset_y = (163.2 + border) * factor_x - 0.5;
             coverage_x_max = coverage_y_max = 163.2;
-            if (map_id == "ozeti") { coverage_x_max = 161.58; coverage_y_min = 1.62; }
             height_base_decimeters = 4 * loaded.spec.minimum - 1;
             height_step_meters = 0.25;
             vertices_per_side = grid_side;
             chunk_quads = grid_side - 1;
+            if (map_id == "ozeti") {
+                coverage_x_max = 161.58;
+                coverage_y_min = 1.62;
+                // The final 20 rows and columns are no-data padding. Keep the
+                // full stride but clamp interpolation to the last cell centre
+                // inside coverage, including the fractional cell at its edge.
+                chunk_quads = static_cast<int>(std::floor(global_quad_offset_x +
+                                                          coverage_x_max * factor_x));
+            }
             return;
         }
         if (!stream.open(QIODevice::ReadOnly)) throw std::invalid_argument("Не удалось открыть файл рельефа");
