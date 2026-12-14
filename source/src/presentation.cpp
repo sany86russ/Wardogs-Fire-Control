@@ -61,7 +61,8 @@ std::wstring format_distance_meters(double distance) {
         return L"—";
     std::wostringstream stream;
     stream.imbue(std::locale::classic());
-    stream << std::fixed << std::setprecision(0) << (distance == 0.0 ? 0.0 : distance * 100.0) << L" м";
+    stream << std::fixed << std::setprecision(0)
+           << (distance == 0.0 ? 0.0 : std::round(distance * 100.0)) << L" м";
     return stream.str();
 }
 
