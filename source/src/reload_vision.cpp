@@ -484,10 +484,7 @@ ContourRecoveryStatus recover_contrast_contours(const Image& image, std::vector<
     std::vector<std::uint8_t> next_mask(mask.size());
     bool previous_mask_processed = false;
     std::size_t previous_start_glyphs = 0;
-    const auto read_level = [&](int threshold) -> ContourRecoveryStatus {
-        if (threshold == 145) detail::build_reload_pixel_mask(image.bgr.data(), next_mask.size(), next_mask.data());
-        else detail::build_reload_contour_candidate_mask(image.bgr.data(), next_mask.size(), next_mask.data(),
-            static_cast<std::uint8_t>(threshold));
+    const auto process_mask = [&]() -> ContourRecoveryStatus {
         // Different colour cuts frequently produce the exact same mask. Reuse
         // its completed result only when the glyph context also stayed stable:
         // new glyphs could otherwise enable an earlier tiny-core row fit.
@@ -564,6 +561,12 @@ ContourRecoveryStatus recover_contrast_contours(const Image& image, std::vector<
         }
         return ContourRecoveryStatus::complete;
     };
+    const auto read_level = [&](int threshold) {
+        if (threshold == 145) detail::build_reload_pixel_mask(image.bgr.data(), next_mask.size(), next_mask.data());
+        else detail::build_reload_contour_candidate_mask(image.bgr.data(), next_mask.size(), next_mask.data(),
+            static_cast<std::uint8_t>(threshold));
+        return process_mask();
+    };
     for (const int threshold : {145, 64}) {
         const auto status = read_level(threshold);
         if (status != ContourRecoveryStatus::complete) return status;
@@ -576,6 +579,30 @@ ContourRecoveryStatus recover_contrast_contours(const Image& image, std::vector<
             const auto status = read_level(threshold);
             if (status != ContourRecoveryStatus::complete) return status;
         }
+    }
+    // One translucent white glyph can pick up the sky/ground colour.
+    // Only try a final mask when three independently classified neighbours
+    // already exist. Keep accepted green pixels and all original contour,
+    // direction, spacing, ambiguity and work-budget checks.
+    if (canonical_rows.empty() && glyphs.size() == 3 &&
+        same_row(glyphs[0], glyphs[1]) && same_row(glyphs[0], glyphs[2])) {
+        const auto& middle = glyphs[1];
+        const int half_band = middle.extent() * 2;
+        const int first = std::max(0, static_cast<int>(middle.y()) - half_band);
+        const int last = std::min(image.height, static_cast<int>(middle.y()) + half_band + 1);
+        std::fill(next_mask.begin(), next_mask.end(), std::uint8_t{0});
+        for (auto i = static_cast<std::size_t>(first) * image.width;
+             i < static_cast<std::size_t>(last) * image.width; ++i) {
+            const auto* bgr = image.bgr.data() + 3 * i;
+            auto kind = reload_pixel_class(bgr);
+            if (!kind) {
+                const int lo = std::min({bgr[0], bgr[1], bgr[2]});
+                const int hi = std::max({bgr[0], bgr[1], bgr[2]});
+                if (lo >= 160 && hi - lo <= 72) kind = white;
+            }
+            next_mask[i] = kind;
+        }
+        return process_mask();
     }
     return ContourRecoveryStatus::complete;
 }

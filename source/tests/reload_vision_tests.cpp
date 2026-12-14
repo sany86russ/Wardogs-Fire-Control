@@ -352,6 +352,30 @@ void contour_regressions() {
         const auto light_outline = detect_reload_sequence(contour_prompt(30, values, joined, 4, 1, 215, 180));
         check(expected(light_outline, values), "visible thirty-five-level gray outlines remain readable above the primary white threshold");
     }
+    // Simulate a translucent cell over a warm ridge or a cold patch of sky.
+    // Adjacent cells keep their normal white fill. A missing cell must never
+    // be reconstructed from spacing or the directions of its neighbours.
+    for (const auto tint : {std::array<std::uint8_t, 3>{163, 191, 226},
+                            std::array<std::uint8_t, 3>{226, 190, 163}}) {
+        for (int cell = 0; cell < 4; ++cell) {
+            auto scene = contour_prompt(30, values, 0, 1);
+            const int center = 60 + cell * 48;
+            for (int y = 70; y <= 110; ++y) for (int x = center - 20; x <= center + 20; ++x) {
+                const auto offset = (static_cast<std::size_t>(y) * scene.width + x) * 3;
+                if (scene.bgr[offset] == 215) put(scene, x, y, tint);
+            }
+            check(expected(detect_reload_sequence(scene), values),
+                  "a single color cast preserves all four independently outlined directions");
+            auto incomplete = scene;
+            const int next_center = 60 + ((cell + 1) % 4) * 48;
+            for (int y = 70; y <= 110; ++y) for (int x = next_center - 20; x <= next_center + 20; ++x)
+                put(incomplete, x, y, {145, 145, 145});
+            check(!detect_reload_sequence(incomplete), "an incomplete tinted row never guesses the missing direction");
+            for (int y = 70; y <= 110; ++y) for (int x = center - 20; x <= center + 20; ++x)
+                put(scene, x, y, tint);
+            check(!detect_reload_sequence(scene), "a solid patch cannot replace an arrow");
+        }
+    }
     {
         auto scene = contour_prompt(30, values, 4, 1);
         auto duplicated = solid(scene.width, scene.height * 2, {235, 235, 235});
