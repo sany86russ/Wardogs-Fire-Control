@@ -2502,7 +2502,9 @@ public:
         check("sabatulo_uses_verified_package_or_requires_import", sabatulo != catalog.end() && wait_for_diagnostic_terrain() &&
               (sabatulo_available
                 ? map_confirmed_ && settings_.last_game_map == current_game_map_ && terrain_ && terrain_map_ &&
-                  terrain_->map_id() == "sabatulo" && terrain_height({81.6, 81.6}).has_value()
+                  terrain_->map_id() == "sabatulo" && terrain_height({81.6, 81.6}).has_value() &&
+                  vehicle_note_->text() != wardogs::i18n::text(QStringLiteral("Выберите и подтвердите текущую карту")) &&
+                  raw_result_->text() != wardogs::i18n::text(QStringLiteral("Выберите и подтвердите текущую карту"))
                 : !map_confirmed_ && !terrain_ && !terrain_map_ && !import_terrain_->isHidden()));
         terrain_selector_->setCurrentIndex(terrain_selector_->findData(static_cast<int>(wardogs::GameMap::training)));
         base_input_->setText(QStringLiteral("80 80")); manual_base();
@@ -5301,7 +5303,14 @@ private:
         if (had_data)
             calibration_summary_->setText(
                 wardogs::i18n::text(QStringLiteral("Рельеф изменён. Поправки по прежним попаданиям сброшены.")));
-        update_terrain_summary();
+        // Replace the selection prompt as soon as the map is confirmed, even
+        // when no coordinates have been entered yet.
+        if (!target_) {
+            clear_result(base_set_ ? wardogs::i18n::text(QStringLiteral("Орудие задано · укажите цель"))
+                                   : wardogs::i18n::text(QStringLiteral("Укажите положение орудия и цель")));
+        } else {
+            update_terrain_summary();
+        }
         update_readiness();
         if (target_ && show_result(*target_)) return;
         if (terrain_map_)

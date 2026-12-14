@@ -4,20 +4,26 @@
 
 **A WARDOGS mortar and artillery calculator for L81 and SPH-2, on Windows 10/11 x64.** Calculate range, bearing and MIL from map coordinates, select an SPH-2 arc and optionally refine aim from an actual impact. Enter coordinates manually or capture them with local OCR; view the solution in the main window or an always-on-top mini card.
 
-[![Version](https://img.shields.io/badge/version-2.17.0-46cfc0)](https://github.com/sany86russ/Wardogs-Fire-Control/releases/latest)
+[![Version](https://img.shields.io/badge/version-3.0.0-46cfc0)](https://github.com/sany86russ/Wardogs-Fire-Control/releases/latest)
 [![Platform](https://img.shields.io/badge/Windows-10%2F11%20x64-0078d4)](#download-and-update)
 [![Languages](https://img.shields.io/badge/UI-RU%20%2F%20EN-8b7cf7)](#interface-and-settings)
 [![License](https://img.shields.io/badge/license-MIT-blue)](source/LICENSE)
 
-[Русский](README.md) · **English** · [Download for Windows](https://github.com/sany86russ/Wardogs-Fire-Control/releases/latest) · [Quick start](source/docs/QUICKSTART-EN.md) · [Report an issue](https://github.com/sany86russ/Wardogs-Fire-Control/issues)
+[Русский](README.md) · **English** · [Download for Windows](https://github.com/sany86russ/Wardogs-Fire-Control/releases/download/v3.0.0/WardogsFireControl-v3.0.0-win-x64.zip) · [Quick start](source/docs/QUICKSTART-EN.md) · [Report an issue](https://github.com/sany86russ/Wardogs-Fire-Control/issues)
 
-**Version 2.17.0:** contour-based **SPH-2 reload** recognition, reuse of the detected region and a table-based initial low-trajectory command. The previous approximate height model is separately selectable in settings; subsequent updates gain network retries, clearer diagnostics and more durable installation receipts. [Full release EN/RU](docs/releases/v2.17.0.md) · [Full ChangeLog EN](source/docs/RELEASE-NOTES-EN.md) · [RU](source/docs/RELEASE-NOTES-RU.md).
+## 🚀 Version 3.0.0 · Four maps with automatic downloads
 
-![WARDOGS Fire Control 2.17.0 main window — table-based low trajectory](docs/screenshots/en-main-2.17.0.png)
+**Bakurani, Ozeti, Zestafona and Sabatulo** are checked at startup. The first download takes about **6.4 MB** for all four maps. Installed maps work offline.
 
-**2.16.0** also publishes automatic learning, which stores marked impacts locally and provisionally refines MIL for new targets from consistent observations. The normal workflow and Alt+I remain; background sight reading and a flashing frame are not used. [How learning works](source/docs/AUTOMATIC-LEARNING-EN.md).
+| 🗺️ Maps and components | 🔎 OCR | 📐 Calculations and interface |
+|---|---|---|
+| The app downloads required maps. The launcher restores missing runtime libraries and the OCR model. | Both frames are captured before recognition. On supported CPUs the two crops are processed in parallel. | Distances retain precision until rounding. The main window, mini card and clipboard use the same selected row. |
 
-A native screenshot of the actual app. Demonstration coordinates and statuses are synthetic; capture does not use the game or send game input. It does not validate hit accuracy.
+[**What’s new in 3.0.0**](docs/releases/v3.0.0.md#english) · [Changelog](source/docs/RELEASE-NOTES-EN.md) · [Screenshots](#ru-and-en-screenshots)
+
+![WARDOGS Fire Control 3.0.0 main window](docs/screenshots/en-vehicle-3.0.0.png)
+
+_Screenshots show the application with sample data._
 
 > An unofficial community utility for the **WARDOGS game**, not affiliated with BULKHEAD and not intended for real weapons. Publisher approval for OCR, overlays and input automation has not been established. WARDOGS rules prohibit input-automation macros and exploiting bugs for advantage; account bans are possible. Randomization does not provide anti-cheat protection. Read the [game interaction rules and limits](source/docs/ANTICHEAT-EN.md) before use.
 
@@ -51,10 +57,10 @@ A native screenshot of the actual app. Demonstration coordinates and statuses ar
 | **Quick coordinate input** | **Alt+X** reads the gun from the active chat draft; **middle-click** reads a target beside the map cursor |
 | **Local OCR** | Bundled model, CPU processing and review of uncertain coordinates |
 | **Manual input** | Typed or pasted coordinates without game capture |
-| **Mini card and auxiliary reticle** | Aim over other windows; size, opacity and locking; remembered card monitor and placement |
+| **Mini card** | Selected row, locking, size and opacity. Remembers the monitor and position. Sight settings are separate. |
 | **SPH-2 ranging** | Optional **Alt+I** correction, miss distance and the bearing/MIL change already applied |
 | **SPH-2 automatic learning** | A local archive of accepted impacts and provisional MIL transfer to compatible new targets |
-| **SPH-2 terrain** | Heights and an approximate ground-intersection assessment; low-trajectory height correction is optional |
+| **Elevation maps** | Four maps with automatic verification, download, offline storage and compatible WDT import |
 | **Positions and flight** | Target shifts, saved points, ground profiles and personal flight-time observations |
 | **History** | Up to 12 session targets, 64 recent accepted points and 500 named records |
 | **Capture pause** | **Ctrl+Alt+P** releases capture shortcuts, F4 and middle-click while retaining the solution |
@@ -69,24 +75,24 @@ The app calculates aiming values. The player sets bearing and MIL, fires and che
 **Requirements:** Windows 10/11 x64. Running the app does not require administrator privileges, Qt SDK, Visual Studio or Python.
 
 1. Open the [latest stable release](https://github.com/sany86russ/Wardogs-Fire-Control/releases/latest).
-2. Under **Assets**, download **WardogsFireControl-v2.17.0-win-x64.zip**.
+2. Under **Assets**, download **WardogsFireControl-v3.0.0-win-x64.zip**.
 3. **Extract the complete ZIP** to a separate folder.
-4. Run **Start.cmd**, **Запустить.cmd** or **WarDogsDistanceCalculator.exe** from that folder.
+4. Open **Start.cmd** and let the app check the maps.
 
-Do not move only the EXE: the other DLLs and the `platforms` and `models` folders are required. GitHub's **Source code (zip/tar.gz)** archives are for development; the ready-to-run app is in the ZIP under Assets. Use **borderless windowed mode** for overlays; exclusive fullscreen needs separate validation.
+**Component recovery.** The ZIP includes the OCR model and runtime libraries. If a supported file is missing, the launcher fetches the official ZIP of the same version from GitHub, checks its SHA-256 and contents, then restores only missing components. Existing files are preserved. Launching the EXE directly skips this check. If the EXE, launch scripts, `Update.ps1` or `package-manifest.json` are missing, extract the full ZIP again.
 
 ### Verify the download
 
 Compare the result with **SHA256SUMS.txt** from the same release:
 
 ~~~powershell
-Get-FileHash .\WardogsFireControl-v2.17.0-win-x64.zip -Algorithm SHA256
+Get-FileHash .\WardogsFireControl-v3.0.0-win-x64.zip -Algorithm SHA256
 ~~~
 
 With GitHub CLI installed, you can also verify the build's origin:
 
 ~~~powershell
-gh attestation verify .\WardogsFireControl-v2.17.0-win-x64.zip --repo sany86russ/Wardogs-Fire-Control
+gh attestation verify .\WardogsFireControl-v3.0.0-win-x64.zip --repo sany86russ/Wardogs-Fire-Control
 ~~~
 
 ### Update inside the app
@@ -97,7 +103,7 @@ Installation starts after you click **Update**: the app downloads the complete Z
 
 Since **2.17.0**, transient network failures get up to three attempts, and errors show their stage, details and **Retry / Open release** actions. Installation verifies the trusted helper, retries brief file locks and avoids rewriting already matching files. After success, the prepared ZIP and extracted staging are removed; changed-file backups and receipts remain for recovery.
 
-An already installed **2.16.0** starts the transition with its old code. If its Update action fails, download the complete 2.17.0 ZIP manually to a writable folder; the new mechanisms apply after 2.17.0 is installed. [Manual transition while preserving data](docs/UPDATES-EN.md).
+From **2.17.0**, select **Check for updates → Update**. If the previous version cannot download the package, follow the [manual upgrade guide](docs/UPDATES-EN.md).
 
 To upgrade from **2.7.0 or earlier**, download the new ZIP manually once. Automatic installation requires a complete portable package and write access to its folder. If replacement fails, the updater restores the previous files; its backup and log remain in `.wardogs-update-…`. [Update and recovery details](docs/UPDATES-EN.md).
 
@@ -162,7 +168,7 @@ After observations from at least three independent targets at a stationary gun p
 
 The app does not observe firing, actual sight settings or chassis tilt. Alt+I refers to the command displayed when reading starts. If the chassis changes attitude at the same coordinates, **reset corrections manually**. [Ranging calculations and limits](source/docs/SPH2-VALIDATION-EN.md).
 
-![Compact SPH-2 mini card in the preview build](docs/screenshots/en-vehicle-pinned-preview.png)
+![Compact SPH-2 card in version 3.0.0](docs/screenshots/en-vehicle-pinned-3.0.0.png)
 
 The card shows a synthetic solution and demonstration helper statuses. The strip displays actual assigned shortcuts; highlighting indicates a running loop, not a confirmed in-game hammer hit.
 
@@ -229,8 +235,8 @@ Recognition uses arrow fill and contrasting boundaries. The detected area is ret
 
 Only one helper runs at a time. Switching windows interrupts input: Build helper and Team Piker require a new start, while armed SPH-2 waits for a fresh R in the game. Capture pause keeps left-button helpers running but interrupts the current reload; a new R is required after resuming. **Stop helpers**, opening settings and closing the application turn all modes off. Preferences persist, but every helper starts stopped after launching the application. Mini cards show the actual shortcuts and current states.
 
-![SPH-2 reload 2.16.0 — automatic search and timing controls](docs/screenshots/en-helpers-reload-2.16.0.png)
-![Humanizer 2.16.0 — independent random delay ranges](docs/screenshots/en-helpers-humanizer-2.16.0.png)
+When a single arrow blends into a colored background, the app performs an additional outline check. Insufficient evidence leaves the direction unconfirmed.
+
 
 Input uses standard Windows `SendInput` and is tied to the original foreground window. Win shortcuts and protected system commands are unavailable. With SPH-2 enabled, plain R and arrows are reserved for reloading; add a modifier to use them as shortcuts. Mouse4/Mouse5 and F12 also reach the game or another application. The project owner selected the **514/33** hammer preset; release-after-hit discussions do not establish universal timing. [Detailed setup and limits](source/docs/GAME-HELPERS-EN.md).
 
@@ -244,11 +250,20 @@ At startup the app checks **Bakurani, Ozeti, Zestafona and Sabatulo**. Missing, 
 
 Data persists in `%LOCALAPPDATA%\WardogsFireControl\terrain-packs`. Automatic grids use approximately 8 m spacing. Optional local `.wdt` packs use approximately 2 m spacing for the three original maps and 8 m for Sabatulo. Terrain describes the ground surface and excludes roofs and bridge decks.
 
+![Automatic terrain updates](docs/screenshots/en-terrain-sync-3.0.0.png)
+
 [Sources, priority and limitations](source/TERRAIN_DATA_NOTICE.md). The public app includes the catalog. No game maps ship in the repository or public archive.
 
 ## OCR and coordinate review
 
 The main workflow uses **Paddle PP-OCRv6 Small through RapidOCR / ONNX Runtime on the CPU**. The model is bundled and recognition is local. Optional **Windows OCR** is for a custom region and needs a suitable English Windows OCR component; selecting it does not change the main Alt+X and middle-click paths.
+
+<details>
+<summary>View recognition settings</summary>
+
+![OCR](docs/screenshots/en-recognition-3.0.0.png)
+
+</details>
 
 **Alt+X** reads a pair from the active chat draft. For a map point the app tries to capture two frames near the cursor before OCR begins. This shortens the time you need to hold the cursor still. Automatic acceptance requires two confident matching **X/Y** readings from separate frames in the active game window. Each request is limited to **four frames**. There is no continuous screen scanning. When enabled, the SPH-2 reload helper takes four snapshots only after R.
 
@@ -266,6 +281,8 @@ If reading fails:
 The default marker delay is **250 ms**, configurable from **0–2000 ms**; the first middle-click screenshot has a minimum delay of **80 ms**. This waits for the game's label, rather than describing total OCR duration. Support for every resolution, HUD layout and future game update is not promised. [Coordinate-reading research, RU](source/docs/COORDINATE-WORKFLOW-RESEARCH-RU.md).
 
 ## How the calculations work
+
+Version **3.0.0** corrects rounding near whole metres and at row boundaries. Shifting both points by the same amount preserves the result. All 210 game table rows were checked and retained.
 
 One game-coordinate unit equals **100 m**. Horizontal range is the length of the gun-to-target segment multiplied by 100. Bearing runs clockwise from north: **0° north, 90° east, 180° south, 270° west**. MIL is linearly interpolated between adjacent table samples; fractional coordinates are retained until display rounding.
 
@@ -289,7 +306,7 @@ Profile: `%LOCALAPPDATA%\WardogsFireControl`.
 | Named records | `fire-missions.json` |
 | Accepted SPH-2 observations | `accuracy-observations.json` · up to 4096 entries / 8 MiB |
 | Personal flight-time observations | `flight-profiles.json` |
-| Imported elevations | `terrain-packs` |
+| Imported packs and automatic grids | `terrain-packs` and `terrain-packs/auto` |
 | Logs | `logs` |
 
 The profile survives updates; copy it while the app is closed to transfer it. A corrupt JSON store displays an error and is not automatically replaced with empty records. Confirm the map after launching; the active solution and old corrections are not automatically restored.
@@ -300,29 +317,22 @@ Logs contain OCR and calculation diagnostics and may include game coordinates an
 
 ## RU and EN screenshots
 
-Native screenshots of the actual application: the main window, settings and SPH-2 mini card are updated for **2.17.0**; unchanged reload and Humanizer windows are labelled 2.16.0, and Build helper, Team Piker and L81 are labelled 2.14.0. Coordinates and states are synthetic; capture does not use the game or send real game input. Images do not establish in-game accuracy or anti-cheat approval.
+Captured on Windows with version **3.0.0** and synthetic examples.
 
-| Window | Русский | English |
+| View | Русский | English |
 |---|---|---|
-| Main window (2.17.0) | [Открыть](docs/screenshots/ru-main-2.17.0.png) | [Open](docs/screenshots/en-main-2.17.0.png) |
-| SPH-2 first shot (2.17.0) | [Открыть](docs/screenshots/ru-settings-2.17.0.png) | [Open](docs/screenshots/en-settings-2.17.0.png) |
-| Update failure and recovery (2.17.0) | [Открыть](docs/screenshots/ru-update-error-2.17.0.png) | [Open](docs/screenshots/en-update-error-2.17.0.png) |
-| Build helper (2.14.0) | [Открыть](docs/screenshots/ru-helpers-build-2.14.0.png) | [Open](docs/screenshots/en-helpers-build-2.14.0.png) |
-| Team Piker (2.14.0) | [Открыть](docs/screenshots/ru-helpers-team-2.14.0.png) | [Open](docs/screenshots/en-helpers-team-2.14.0.png) |
-| L81 mini card (preview) | [Открыть](docs/screenshots/ru-pinned-preview.png) | [Open](docs/screenshots/en-pinned-preview.png) |
-| SPH-2 reload | [Открыть](docs/screenshots/ru-helpers-reload-2.16.0.png) | [Open](docs/screenshots/en-helpers-reload-2.16.0.png) |
-| SPH-2 Humanizer | [Открыть](docs/screenshots/ru-helpers-humanizer-2.16.0.png) | [Open](docs/screenshots/en-helpers-humanizer-2.16.0.png) |
-| SPH-2 mini card (preview) | [Открыть](docs/screenshots/ru-vehicle-pinned-preview.png) | [Open](docs/screenshots/en-vehicle-pinned-preview.png) |
-
-<details>
-<summary>Historical 2.13.2 settings and help</summary>
-
-These retained images document the previous version and do not show the new 2.16.0–2.17.0 features.
-
-![EN settings 2.13.2](docs/screenshots/en-settings-2.13.2.png)
-![EN help 2.13.2](docs/screenshots/en-help-2.13.2.png)
-
-</details>
+| Startup window | [Открыть](docs/screenshots/ru-main-3.0.0.png) | [Open](docs/screenshots/en-main-3.0.0.png) |
+| Sabatulo with elevations loaded | [Открыть](docs/screenshots/ru-sabatulo-3.0.0.png) | [Open](docs/screenshots/en-sabatulo-3.0.0.png) |
+| Automatic map downloads | [Открыть](docs/screenshots/ru-terrain-sync-3.0.0.png) | [Open](docs/screenshots/en-terrain-sync-3.0.0.png) |
+| Retry after a failed download | [Открыть](docs/screenshots/ru-terrain-retry-3.0.0.png) | [Open](docs/screenshots/en-terrain-retry-3.0.0.png) |
+| Main window and selected row | [Открыть](docs/screenshots/ru-vehicle-3.0.0.png) | [Open](docs/screenshots/en-vehicle-3.0.0.png) |
+| L81 mini card | [Открыть](docs/screenshots/ru-pinned-3.0.0.png) | [Open](docs/screenshots/en-pinned-3.0.0.png) |
+| SPH-2 mini card | [Открыть](docs/screenshots/ru-vehicle-pinned-3.0.0.png) | [Open](docs/screenshots/en-vehicle-pinned-3.0.0.png) |
+| OCR settings | [Открыть](docs/screenshots/ru-recognition-3.0.0.png) | [Open](docs/screenshots/en-recognition-3.0.0.png) |
+| General settings | [Открыть](docs/screenshots/ru-settings-3.0.0.png) | [Open](docs/screenshots/en-settings-3.0.0.png) |
+| Reload helper settings | [Открыть](docs/screenshots/ru-helpers-reload-3.0.0.png) | [Open](docs/screenshots/en-helpers-reload-3.0.0.png) |
+| Mini card with helper status | [Открыть](docs/screenshots/ru-vehicle-pinned-reload-3.0.0.png) | [Open](docs/screenshots/en-vehicle-pinned-reload-3.0.0.png) |
+| Built-in help | [Открыть](docs/screenshots/ru-tutorial-3.0.0.png) | [Open](docs/screenshots/en-tutorial-3.0.0.png) |
 
 ## Documentation and building
 
