@@ -887,7 +887,9 @@ int main(int argc, char* argv[]) {
           "the separate reticle page owns its saved opacity");
     auto* settings_slider = settings_dialog.findChild<QSlider*>(QStringLiteral("ghostReticleOpacitySlider"));
     if (opacity) opacity->setValue(61);
-    check(settings_slider && settings_slider->isVisible() && settings_slider->value() == 61,
+    check(settings_slider && settings_slider->isVisible() && settings_slider->value() == 61 &&
+              settings_slider->property("opacitySlider").toBool() &&
+              settings_slider->minimum() == 20 && settings_slider->maximum() == 100,
           "the slider tracks typed reticle opacity on the settings page");
     if (settings_slider) settings_slider->setValue(58);
     check(settings_dialog.settings().ghost_reticle.opacity_percent == 58 &&
@@ -1471,7 +1473,7 @@ int main(int argc, char* argv[]) {
               opacity_slider->maximum() == 100,
           "opacity slider keeps the card between 35 and 100 percent visible");
     check(lock_button && opacity_slider && lock_button->property("pinnedMenuButton").toBool() &&
-              opacity_slider->property("pinnedMenuSlider").toBool(),
+              opacity_slider->property("opacitySlider").toBool(),
           "card controls retain their button and slider styling hooks");
     check(unlock_hotkey &&
               unlock_hotkey->keySequence().toString(QKeySequence::PortableText) ==
