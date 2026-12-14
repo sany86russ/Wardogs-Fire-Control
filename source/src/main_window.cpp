@@ -1816,6 +1816,7 @@ public:
             late_impact.confirmed = true;
             pending_ocr_ = late_impact;
             queued_map_job_.emplace();
+            frozen_map_job_.emplace();
             map_retry_event_ = wardogs::MiddleMouseEvent{};
             map_request_context_ = late_impact;
             mouse_timer_->start(10000);
@@ -1824,7 +1825,7 @@ public:
             clear_result(QStringLiteral("CI pending capture"));
             click("pauseCaptureButton");
             check("pause_cancels_pending_capture_and_preserves_accepted_model_target_and_card",
-                application_paused_ && !busy_ && !pending_ocr_ && !queued_map_job_ && !map_retry_event_ &&
+                application_paused_ && !busy_ && !pending_ocr_ && !queued_map_job_ && !frozen_map_job_ && !map_retry_event_ &&
                 !map_request_context_ && !mouse_timer_->isActive() && !ocr_hold_ &&
                 !hud_context_ && !hud_reading_ && !hud_freshness_timer_->isActive() &&
                 observed_shots_.outstanding_shots() == 0 &&
@@ -2985,6 +2986,16 @@ public:
                   !ocr_hold_ && mortar_mil_result_ && !history_.empty() && history_.front() == *target_);
             const auto map_target = target_;
             {
+                start_map_ocr(map_event);
+                const bool pair_captured = busy_ && frozen_map_job_ && !queued_map_job_ &&
+                    frozen_map_job_->context.map_snapshot_verified &&
+                    frozen_map_job_->context.input_epoch == input_epoch_;
+                const bool moved_after_pair = SetCursorPos(map_cursor.x + 1, map_cursor.y) != 0;
+                wait_for_ocr();
+                check("native_early_release_after_two_real_snapshots", pair_captured && moved_after_pair &&
+                      !busy_ && !frozen_map_job_ && !pending_ocr_ && !ocr_hold_ &&
+                      map_target && target_ == map_target && mortar_mil_result_ && map_retry_count_ == 0);
+                (void)SetCursorPos(map_cursor.x, map_cursor.y);
                 // Synthetic completion messages isolate pointer release after
                 // two immutable, guarded fixture frames. Native pre/post
                 // screenshot guards are exercised by the captures above.
@@ -3401,6 +3412,9 @@ private:
     std::optional<wardogs::Point> target_;
     std::optional<OcrMessage> pending_ocr_;
     std::optional<CapturedOcrJob> queued_map_job_;
+    // A second, independently captured frame for this request. Unlike
+    // queued_map_job_ it must never supersede the first frame's evidence.
+    std::optional<CapturedOcrJob> frozen_map_job_;
     std::optional<wardogs::MiddleMouseEvent> map_retry_event_;
     unsigned map_retry_count_{};
     wardogs::MapCaptureConsensus map_consensus_;
@@ -3568,6 +3582,7 @@ private:
     void advance_input_epoch(bool preserve_review = false) {
         ++input_epoch_;
         queued_map_job_.reset();
+        frozen_map_job_.reset();
         map_retry_event_.reset();
         map_consensus_ = {};
         map_frame_evidence_ = {};
@@ -4000,6 +4015,7 @@ private:
 
     void finish_map_capture_request(OcrMessage& message) {
         mouse_timer_->stop();
+        frozen_map_job_.reset();
         map_retry_event_.reset();
         map_request_context_.reset();
         map_request_client_.reset();
@@ -6939,6 +6955,7 @@ private:
             if (pinned_visible) pinned_window_->hide();
             if (ghost_visible) ghost_window_->hide();
             CapturedOcrJob job;
+            std::optional<wardogs::Image> confirmation;
             try {
                 DwmFlush();
                 const auto before_change = map_source_change(event, capture.client);
@@ -6959,6 +6976,25 @@ private:
                 }
                 job.image = std::move(frame);
                 job.map_layout = capture.layout;
+                // Wait for another composition, not for inference plus a
+                // second marker delay. Both BitBlt calls have their own
+                // foreground, viewport and cursor guards. If the pointer
+                // moves here, keep just the first frame for manual review.
+                if (map_consensus_.frames() == 0 &&
+                    (settings_.middle_mouse_enabled || action == OcrAction::calibration_impact) &&
+                    SUCCEEDED(DwmFlush())) {
+                    auto change = map_source_change(event, capture.client);
+                    if (change == MapSourceChange::none) {
+                        auto next = wardogs::capture_screen(capture.search);
+                        change = map_source_change(event, capture.client);
+                        if (change == MapSourceChange::none) confirmation = std::move(next);
+                    }
+                    if (change != MapSourceChange::none) {
+                        log_map_source_change("confirmation_snapshot", change, input_epoch_);
+                        if (change != MapSourceChange::cursor)
+                            throw std::runtime_error("Курсор или границы игры изменились. Повторите захват этой точки.");
+                    }
+                }
             } catch (...) {
                 if (pinned_visible) pinned_window_->show();
                 if (ghost_visible) sync_ghost_solution();
@@ -6976,8 +7012,11 @@ private:
             // and follows the immutable image through a queued worker.
             job.context.map_snapshot_verified = true;
             job.context.map_snapshot_scale = scale;
+            if (confirmation)
+                frozen_map_job_ = CapturedOcrJob{std::move(*confirmation), job.map_layout, job.context};
             wardogs::log_info(std::string("capture.map source=cursor_neighborhood chat=0 action=") +
                 action_name(action) + " retry=" + std::to_string(map_retry_count_) +
+                " captured_frames=" + (frozen_map_job_ ? "2" : "1") +
                 " width=" + std::to_string(job.image.width) + " height=" + std::to_string(job.image.height) +
                 " scale=" + std::to_string(scale));
             if (busy_) {
@@ -7184,6 +7223,14 @@ private:
             const auto event = *message.map_event;
             const auto change = map_source_change(event, map_request_client_);
             const bool window_client_unchanged = change == MapSourceChange::none || change == MapSourceChange::cursor;
+            if (decision == wardogs::MapCaptureDecision::retry && window_client_unchanged &&
+                frozen_map_job_ && frozen_map_job_->context.input_epoch == input_epoch_) {
+                auto job = std::move(*frozen_map_job_);
+                frozen_map_job_.reset();
+                busy_ = true;
+                launch_ocr_worker(std::move(job.image), std::move(job.context), std::move(job.map_layout));
+                return;
+            }
             const bool frozen_pair_verified = map_request_client_ && map_frame_evidence_.frozen_pair_verified();
             const auto completion = wardogs::complete_map_capture(decision,
                 window_client_unchanged, change == MapSourceChange::none,
@@ -7207,8 +7254,8 @@ private:
             } else if (completion != wardogs::MapCaptureDecision::accept && (map_best_result_ || message.success)) {
                 if (map_best_result_) message = *map_best_result_;
                 message.force_review = true;
-                const auto temporal_reason = change == MapSourceChange::cursor &&
-                    decision == wardogs::MapCaptureDecision::accept && !map_frame_evidence_.anchors_agree()
+                const auto temporal_reason = decision == wardogs::MapCaptureDecision::accept &&
+                    !map_frame_evidence_.anchors_agree()
                     ? QStringLiteral("подписи координат изменили положение между кадрами")
                     : map_consensus_.conflict()
                     ? QStringLiteral("координаты в отдельных кадрах расходятся")

@@ -85,6 +85,11 @@ int main() {
     auto shifted_anchor = anchor; ++shifted_anchor.bounds[0];
     wardogs::MapCaptureFrameEvidence displaced;
     displaced.observe(anchor, true); displaced.observe(shifted_anchor, true);
+    check(wardogs::complete_map_capture(second_frozen, true, true, true,
+                                       displaced.frozen_pair_verified()) == MapCaptureDecision::review,
+          "stationary pointer does not excuse a shifted or stale coordinate label");
+    check(wardogs::complete_map_capture(second_frozen, true, true, false, false) ==
+          MapCaptureDecision::failed, "a missing verified pair cannot manufacture a candidate");
     check(wardogs::complete_map_capture(second_frozen, true, false, true,
                                         displaced.frozen_pair_verified()) == MapCaptureDecision::review,
           "equal coordinates from shifted axis bounds require review after cursor release");
