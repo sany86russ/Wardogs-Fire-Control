@@ -1,5 +1,45 @@
 [
   {
+    "ru": "Карты высот",
+    "en": "Elevation maps"
+  },
+  {
+    "ru": "Обновление карт высот",
+    "en": "Updating elevation maps"
+  },
+  {
+    "ru": "Источник — Wardogs Zone. После проверки карты будут доступны без интернета.",
+    "en": "Maps from Wardogs Zone will be available offline once verified."
+  },
+  {
+    "ru": "%1 из %2  ·  %3",
+    "en": "%1 of %2  ·  %3"
+  },
+  {
+    "ru": "Проверка…",
+    "en": "Verifying…"
+  },
+  {
+    "ru": "%1 из %2 МБ  ·  %3%",
+    "en": "%1 of %2 MB  ·  %3%"
+  },
+  {
+    "ru": "Не все карты обновлены",
+    "en": "Some maps could not be updated"
+  },
+  {
+    "ru": "Проверенные карты сохранены. Проверьте подключение и свободное место. Можно повторить загрузку сейчас или при следующем запуске.",
+    "en": "Verified maps are safe. Check your connection and free space. You can retry now or on the next launch."
+  },
+  {
+    "ru": "Карта подтверждена · высоты встроены",
+    "en": "Map confirmed · built-in elevations"
+  },
+  {
+    "ru": "Идёт обновление карт. Выбранная карта подключится автоматически.",
+    "en": "Updating maps. The selected map will load automatically."
+  },
+  {
     "ru": "область",
     "en": "region"
   },
@@ -528,8 +568,8 @@
     "en": "Connect local height data…"
   },
   {
-    "ru": "Проверить и установить ранее полученные пакеты bakurani.wdt, ozeti.wdt и zestafona.wdt. Обновление программы сохраняет эти данные.",
-    "en": "Verify and install previously obtained bakurani.wdt, ozeti.wdt and zestafona.wdt packages. Application updates preserve these data."
+    "ru": "Выберите папку с одним или несколькими пакетами высот. Поддерживаются bakurani.wdt, ozeti.wdt, zestafona.wdt и sabatulo.wdt.",
+    "en": "Select a folder with one or more elevation packs. Supported files include bakurani.wdt, ozeti.wdt, zestafona.wdt and sabatulo.wdt."
   },
   {
     "ru": "ПЕРЕД ВЫСТРЕЛОМ",
@@ -656,8 +696,8 @@
     "en": "Zestafona"
   },
   {
-    "ru": "Сабатуло / Sabatulo · высот нет",
-    "en": "Sabatulo · no heights"
+    "ru": "\nСетка земли ≈ 8 м. Крыши и мосты не учитываются.",
+    "en": "\nGround grid ≈ 8 m. Roofs and bridges are excluded."
   },
   {
     "ru": "Сабатуло / Sabatulo",
@@ -1504,8 +1544,8 @@
     "en": "<h2>Current profile shortcuts</h2><p>%8</p><table width='100%' cellspacing='5' cellpadding='10'><tr bgcolor='#152234'><td>Gun position</td><td><b>%1</b></td></tr><tr bgcolor='#152234'><td>Capture target</td><td><b>%2</b></td></tr><tr bgcolor='#152234'><td>Target on the map</td><td><b>%7</b></td></tr><tr bgcolor='#152234'><td>SPH-2 impact</td><td><b>%3</b></td></tr><tr bgcolor='#152234'><td>SPH-2 arc</td><td><b>%4</b></td></tr><tr bgcolor='#152234'><td>Return to the calculator</td><td><b>%5</b></td></tr><tr bgcolor='#152234'><td>Unlock the card</td><td><b>%6</b></td></tr></table><p>Change shortcuts in Settings → Shortcuts.</p>"
   },
   {
-    "ru": "<h2>Если не работает</h2><p>%4</p><h3>Координаты не прочитаны</h3><p>Покажите целиком X и Y, уберите перекрывающие подписи и повторите захват. Сомнительное чтение скрывает старую наводку до проверки.</p><h3>Захват возле курсора не помогает</h3><p>На карте: ПКМ у цели → Mark Coordinates → %1. Либо раскройте «Ввод вручную»: вставьте пару X/Y и нажмите Enter. Формат: <b>12.34 56.78</b>.</p><h3>Карта не подтверждается</h3><p>Подключите проверенные локальные пакеты через «Подключить карты высот…». Для стрельбища выберите режим без высот. Название карты программа сама не определяет.</p><h3>Карточка не видна поверх игры</h3><p>Попробуйте оконный режим без рамки. Возврат к расчёту: %2. Блокировка карточки снимается через %3.</p><h3>Как читать результат</h3><p>«До цели» — расстояние на карте. Азимут и MIL — значения для установки в игре. «По таблице ≈» — вторичная оценка дальности этой команды. Высоты SPH-2 и профиль земли приближённые; здания не проверяются. L81 использует игровую таблицу без высотной поправки.</p><p>После перемещения орудия задайте его позицию заново. Попадание записывайте до смены цели или траектории. Расчёт не отслеживает выстрел автоматически.</p>",
-    "en": "<h2>Troubleshooting</h2><p>%4</p><h3>Coordinates were not read</h3><p>Show the complete X and Y labels, remove overlapping labels and capture again. Uncertain reading hides previous aim until reviewed.</p><h3>Capture near the cursor does not help</h3><p>On the map: right-click the target → Mark Coordinates → %1. Or expand Manual input: paste an X/Y pair and press Enter. Format: <b>12.34 56.78</b>.</p><h3>The map cannot be confirmed</h3><p>Import verified local packs with Import elevation maps…. For the training map, choose the mode without elevations. The application does not detect the map name automatically.</p><h3>The card is not visible over the game</h3><p>Try borderless windowed mode. Return to the calculator: %2. Unlock the card with %3.</p><h3>Reading the result</h3><p>To target is the map distance. Bearing and MIL are the values to set in game. Table ≈ is a secondary range estimate for that command. SPH-2 elevations and the ground profile are approximate; buildings are not checked. L81 uses the game table without an elevation correction.</p><p>After moving the gun, capture its position again. Record an impact before changing the target or arc. The calculator does not track shots automatically.</p>"
+    "ru": "<h2>Если не работает</h2><p>%4</p><h3>Координаты не прочитаны</h3><p>Покажите целиком X и Y, уберите перекрывающие подписи и повторите захват. Сомнительное чтение скрывает старую наводку до проверки.</p><h3>Захват возле курсора не помогает</h3><p>На карте: ПКМ у цели → Mark Coordinates → %1. Либо раскройте «Ввод вручную»: вставьте пару X/Y и нажмите Enter. Формат: <b>12.34 56.78</b>.</p><h3>Карта не подтверждается</h3><p>Дождитесь загрузки карт. Если связь прервалась, нажмите «Повторить». Можно также импортировать локальный пакет высот. Выберите и подтвердите карту матча вручную.</p><h3>Карточка не видна поверх игры</h3><p>Попробуйте оконный режим без рамки. Возврат к расчёту: %2. Блокировка карточки снимается через %3.</p><h3>Как читать результат</h3><p>«До цели» — расстояние на карте. Азимут и MIL — значения для установки в игре. «По таблице ≈» — вторичная оценка дальности этой команды. Высоты SPH-2 и профиль земли приближённые; здания не проверяются. L81 использует игровую таблицу без высотной поправки.</p><p>После перемещения орудия задайте его позицию заново. Попадание записывайте до смены цели или траектории. Расчёт не отслеживает выстрел автоматически.</p>",
+    "en": "<h2>Troubleshooting</h2><p>%4</p><h3>Coordinates were not read</h3><p>Show the complete X and Y labels, remove overlapping labels and capture again. Uncertain reading hides previous aim until reviewed.</p><h3>Capture near the cursor does not help</h3><p>On the map: right-click the target → Mark Coordinates → %1. Or expand Manual input: paste an X/Y pair and press Enter. Format: <b>12.34 56.78</b>.</p><h3>The map cannot be confirmed</h3><p>Wait for the map download. If disconnected, choose Retry. You can also import a local elevation pack. Select and confirm the current match map manually.</p><h3>The card is not visible over the game</h3><p>Try borderless windowed mode. Return to the calculator: %2. Unlock the card with %3.</p><h3>Reading the result</h3><p>To target is the map distance. Bearing and MIL are the values to set in game. Table ≈ is a secondary range estimate for that command. SPH-2 elevations and the ground profile are approximate; buildings are not checked. L81 uses the game table without an elevation correction.</p><p>After moving the gun, capture its position again. Record an impact before changing the target or arc. The calculator does not track shots automatically.</p>"
   },
   {
     "ru": "Включите захват: Настройки → Основные → отключите «Только ручной ввод». Разрешение BULKHEAD не подтверждено.",

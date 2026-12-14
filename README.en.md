@@ -234,35 +234,15 @@ Input uses standard Windows `SendInput` and is tied to the original foreground w
 
 ## Maps and elevations
 
-- **Bakurani, Ozeti, Zestafona:** corresponding compatible local `.wdt` packs.
-- **Sabatulo:** a separate map choice. Until an elevation pack is available, calculations assume equal gun and target elevations.
-- **Training ground / unknown map:** an explicitly selected **no-height mode**, assuming equal gun and target elevations.
-- **Terrain is not included in the public ZIP or repository** and is not downloaded automatically. Import only local data you have the necessary rights to use.
-- Import checks SHA-256, map identity and geometry; reading checks block sizes and CRC. Missing coverage is not replaced with zero elevation.
-- Packs reside in `%LOCALAPPDATA%\WardogsFireControl\terrain-packs` and survive application updates.
+At startup the app checks **Bakurani, Ozeti, Zestafona and Sabatulo**. Missing, damaged or outdated maps open a download progress window. The four compact grids total about 6.4 MB. No manual download or folder selection is needed.
 
-The grid spacing is **2 m**, stored height units are **0.1 m**, and bilinear interpolation is used between points. Data represents the ground surface; **buildings, bridges, roofs, trees and barrel height are not modelled**. A suitable training-ground dataset is unavailable; another map is not a substitute. [Terrain provenance and usage conditions](source/TERRAIN_DATA_NOTICE.md).
+- The app checks verified revisions on GitHub and retrieves the required grids from [Wardogs Zone](https://wardogs.zone/about). It sends no coordinates, screenshots or settings.
+- Installed maps work offline. Cancelling or losing the connection preserves verified versions. Choose **Retry** or wait for the next launch.
+- Select and confirm the map for the current match. Only the training ground and unknown maps use no-elevation mode. Missing samples remain outside coverage.
 
-<details>
-<summary>Import a compatible elevation pack separately</summary>
+Data persists in `%LOCALAPPDATA%\WardogsFireControl\terrain-packs`. Automatic grids use approximately 8 m spacing. Optional local `.wdt` packs use approximately 2 m spacing for the three original maps and 8 m for Sabatulo. Terrain describes the ground surface and excludes roofs and bridge decks.
 
-A compatible **terrain-packs.zip** is available in the [original Ricoz217 v1.4.0 release](https://github.com/Ricoz217/WarDogs_Distance_Calculator/releases/tag/v1.4.0): [download terrain-packs.zip](https://github.com/Ricoz217/WarDogs_Distance_Calculator/releases/download/v1.4.0/terrain-packs.zip). This is an external source of game data subject to separate [rights-holder conditions](source/TERRAIN_DATA_NOTICE.md); you do not need to install the original calculator.
-
-1. Download and extract the archive yourself.
-2. Locate **terrain-packs** containing **bakurani.wdt**, **ozeti.wdt** and **zestafona.wdt**.
-3. In the calculator's main window, beside map selection, click **Connect local height data…**.
-4. Select that folder. The app verifies the packs and saves them in the Windows profile.
-5. Select and confirm the current match's map; enter the gun and target again after changing maps.
-
-SHA-256 of the linked archive:
-
-~~~text
-c511df32f956e9171ac79bf939e955ea7f2851a4c39bdad6f924e46c989ede49
-~~~
-
-The link is pinned to the compatible **v1.4.0** pack; new or arbitrarily modified packs are not automatically considered compatible. After all three packs have been imported successfully, the import button is hidden.
-
-</details>
+[Sources, priority and limitations](source/TERRAIN_DATA_NOTICE.md). The public app includes the catalog. No game maps ship in the repository or public archive.
 
 ## OCR and coordinate review
 
@@ -357,7 +337,7 @@ These retained images document the previous version and do not show the new 2.16
 | [Localization](source/docs/LOCALIZATION.md) | Translation catalogs and checks |
 | [Source code](source/) | App, OCR, model, tests and tools |
 
-Stack: **C++20, Qt 6.8+, MSVC x64, CMake 3.24+, Ninja, ONNX Runtime, C++/WinRT and Zstandard**. Public builds use Qt **6.8.3**. Development requires a separate Visual Studio 2022 installation with **Desktop development with C++** and Qt MSVC x64. From the clone's root:
+Stack: **C++20, Qt 6.8+, MSVC x64, CMake 3.24+, Ninja, ONNX Runtime, C++/WinRT, Zstandard and libwebp**. Public builds use Qt **6.8.3**. Development requires a separate Visual Studio 2022 installation with **Desktop development with C++** and Qt MSVC x64. From the clone's root:
 
 ~~~powershell
 $env:QT_ROOT = 'C:\Qt\6.8.3\msvc2022_64'

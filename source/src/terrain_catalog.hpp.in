@@ -1,0 +1,5 @@
+#pragma once
+
+namespace wardogs {
+inline constexpr char terrain_catalog_json[] = R"catalog(@terrain_catalog_json@)catalog";
+}

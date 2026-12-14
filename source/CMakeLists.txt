@@ -47,13 +47,61 @@ target_include_directories(wardogs_zstd PUBLIC third_party/zstd)
 target_include_directories(wardogs_zstd PRIVATE third_party/zstd/common)
 target_compile_definitions(wardogs_zstd PRIVATE ZSTD_DISABLE_ASM)
 
-add_library(wardogs_terrain src/terrain_package.cpp)
+# Only the lossless WebP decoder is needed for compact numerical grids.
+# Allow a local mirror via FETCHCONTENT_SOURCE_DIR_LIBWEBP for offline builds.
+include(FetchContent)
+FetchContent_Declare(libwebp
+    URL https://storage.googleapis.com/downloads.webmproject.org/releases/webp/libwebp-1.6.0.tar.gz
+    URL_HASH SHA256=e4ab7009bf0629fd11982d4c2aa83964cf244cffba7347ecd39019a9e38c4564
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+    SOURCE_SUBDIR no-auto-add)
+FetchContent_MakeAvailable(libwebp)
+foreach(tool ANIM_UTILS CWEBP DWEBP GIF2WEBP IMG2WEBP VWEBP WEBPINFO LIBWEBPMUX WEBPMUX EXTRAS)
+    set(WEBP_BUILD_${tool} OFF CACHE BOOL "" FORCE)
+endforeach()
+add_subdirectory("${libwebp_SOURCE_DIR}" "${libwebp_BINARY_DIR}" EXCLUDE_FROM_ALL)
+install(FILES "${libwebp_SOURCE_DIR}/COPYING" "${libwebp_SOURCE_DIR}/PATENTS" DESTINATION licenses/libwebp)
+
+add_library(wardogs_terrain src/terrain_package.cpp src/terrain_grid.cpp)
 target_include_directories(wardogs_terrain PUBLIC include)
 target_compile_definitions(wardogs_terrain PUBLIC UNICODE _UNICODE NOMINMAX)
-target_link_libraries(wardogs_terrain PRIVATE Qt6::Core wardogs_zstd bcrypt)
+target_link_libraries(wardogs_terrain PRIVATE Qt6::Core wardogs_zstd webpdecoder bcrypt)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/terrain-catalog.json")
+file(READ "${CMAKE_CURRENT_SOURCE_DIR}/terrain-catalog.json" terrain_catalog_json)
+configure_file(src/terrain_catalog.hpp.in terrain_catalog.hpp @ONLY)
+target_include_directories(wardogs_terrain PRIVATE "${CMAKE_CURRENT_BINARY_DIR}" "${libwebp_SOURCE_DIR}/src")
+
+# One set of pins for local imports and built-in resources.
+set(WARDOGS_TERRAIN_DIRECTORY "" CACHE PATH "Local directory of four licensed terrain packages to embed")
+set(terrain_ids bakurani ozeti zestafona sabatulo)
+set(terrain_sha256_bakurani "f57c50ff306be475ca87e563146af3dadc55813d5802ef4dac6e8b53a038f29f")
+set(terrain_sha256_ozeti "f636225e89ffe19111da58466d4db60e4ccff285c3cfa11d8c30b959f544c400")
+set(terrain_sha256_zestafona "e60f95a6e23791164342fe51b465ac04238f338f1f4293aef664b61513ecc048")
+set(terrain_sha256_sabatulo "f0e408b9a3046ea76cb38567ad8ca26b6ddef9875c3541b76e0abd7adcafa443")
+set(terrain_files)
+foreach(id IN LISTS terrain_ids)
+    string(TOUPPER "${id}" key)
+    target_compile_definitions(wardogs_terrain PRIVATE WARDOGS_${key}_SHA256="${terrain_sha256_${id}}")
+    if(WARDOGS_TERRAIN_DIRECTORY)
+        set(pack "${WARDOGS_TERRAIN_DIRECTORY}/${id}.wdt")
+        if(NOT EXISTS "${pack}" OR IS_DIRECTORY "${pack}" OR IS_SYMLINK "${pack}")
+            message(FATAL_ERROR "Missing or invalid local terrain package: ${id}.wdt")
+        endif()
+        file(SHA256 "${pack}" digest)
+        if(NOT digest STREQUAL terrain_sha256_${id})
+            message(FATAL_ERROR "Unexpected SHA-256 for ${id}.wdt")
+        endif()
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${pack}")
+        list(APPEND terrain_files "${pack}")
+    endif()
+endforeach()
 if(MSVC)
     target_compile_options(wardogs_terrain PRIVATE /W4 /permissive- /utf-8)
 endif()
+
+add_library(wardogs_terrain_sync STATIC src/terrain_sync.cpp)
+target_link_libraries(wardogs_terrain_sync PUBLIC wardogs_terrain Qt6::Network)
+target_compile_options(wardogs_terrain_sync PRIVATE /W4 /permissive- /utf-8)
 
 add_library(wardogs_terrain_tasks src/terrain_tasks.cpp)
 target_include_directories(wardogs_terrain_tasks PUBLIC include)
@@ -123,6 +171,7 @@ if(WIN32)
         @ONLY
     )
     qt_add_executable(WarDogsDistanceCalculator WIN32
+        src/terrain_sync_ui.cpp
         src/app_icon.cpp
         src/app.cpp
         src/capture.cpp
@@ -143,7 +192,15 @@ if(WIN32)
         "${CMAKE_CURRENT_BINARY_DIR}/version.rc"
     )
     target_include_directories(WarDogsDistanceCalculator PRIVATE include)
-    target_link_libraries(WarDogsDistanceCalculator PRIVATE wardogs_terrain_tasks)
+    target_link_libraries(WarDogsDistanceCalculator PRIVATE wardogs_terrain_tasks wardogs_terrain_sync)
+    if(terrain_files)
+        # WDT blocks already use Zstandard. Keep them directly seekable.
+        qt_add_resources(WarDogsDistanceCalculator "embedded_terrain"
+            BIG_RESOURCES PREFIX "/terrain" BASE "${WARDOGS_TERRAIN_DIRECTORY}"
+            FILES ${terrain_files} OPTIONS -no-compress)
+        file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/embedded-terrain.local" "Local build with embedded maps.\n")
+        install(FILES "${CMAKE_CURRENT_BINARY_DIR}/embedded-terrain.local" DESTINATION terrain-packs)
+    endif()
     target_compile_definitions(WarDogsDistanceCalculator PRIVATE
         UNICODE _UNICODE NOMINMAX WARDOGS_VERSION="${PROJECT_VERSION}"
     )
@@ -498,6 +555,9 @@ endif()
 add_test(NAME wardogs_ghost_reticle_tests COMMAND wardogs_ghost_reticle_tests)
 
 add_executable(wardogs_terrain_tests tests/terrain_package_tests.cpp)
+qt_add_resources(wardogs_terrain_tests "test_terrain"
+    PREFIX "/terrain" BASE "${CMAKE_CURRENT_SOURCE_DIR}/tests/data"
+    FILES "${CMAKE_CURRENT_SOURCE_DIR}/tests/data/terrain_test.wdt" OPTIONS -no-compress)
 target_link_libraries(wardogs_terrain_tests PRIVATE wardogs_terrain Qt6::Core)
 target_compile_definitions(wardogs_terrain_tests PRIVATE
     WARDOGS_TERRAIN_TEST_PACKAGE=L"${CMAKE_CURRENT_SOURCE_DIR}/tests/data/terrain_test.wdt"
@@ -506,6 +566,14 @@ if(MSVC)
     target_compile_options(wardogs_terrain_tests PRIVATE /W4 /permissive- /utf-8)
 endif()
 add_test(NAME wardogs_terrain_tests COMMAND wardogs_terrain_tests)
+add_executable(wardogs_terrain_sync_tests tests/terrain_sync_tests.cpp)
+target_link_libraries(wardogs_terrain_sync_tests PRIVATE wardogs_terrain_sync)
+target_compile_options(wardogs_terrain_sync_tests PRIVATE /W4 /permissive- /utf-8)
+add_test(NAME wardogs_terrain_sync_tests COMMAND wardogs_terrain_sync_tests)
+add_custom_command(TARGET wardogs_terrain_sync_tests POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "$<TARGET_FILE:Qt6::Core>" "$<TARGET_FILE:Qt6::Network>"
+        "$<TARGET_FILE_DIR:wardogs_terrain_sync_tests>")
 add_custom_command(TARGET wardogs_terrain_tests POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
         "$<TARGET_FILE:Qt6::Core>"
@@ -689,7 +757,7 @@ set_tests_properties(wardogs_app_english_native_workflow_tests PROPERTIES
 
 add_executable(terrain_probe tools/terrain_probe.cpp)
 target_compile_options(terrain_probe PRIVATE /W4 /permissive- /utf-8)
-target_link_libraries(terrain_probe PRIVATE wardogs_terrain Qt6::Core)
+target_link_libraries(terrain_probe PRIVATE wardogs_terrain_sync Qt6::Core)
 
 # Native HUD qualification is opt-in: personal and third-party game frames
 # remain in a private dataset, and absent positives are never counted as PASS.

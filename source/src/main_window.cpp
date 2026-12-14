@@ -30,6 +30,7 @@
 #include "wardogs/settings.hpp"
 #include "wardogs/terrain_package.hpp"
 #include "wardogs/terrain_tasks.hpp"
+#include "terrain_sync_ui.hpp"
 #include "wardogs/vehicle_ballistics.hpp"
 #include "wardogs/windows_ocr.hpp"
 #include "wardogs/shot_observation.hpp"
@@ -783,11 +784,22 @@ public:
         if (pinned_window_) pinned_window_->flush_preferences();
         closing_ = true;
         if (hud_freshness_timer_) hud_freshness_timer_->stop();
+        if (terrain_sync_) terrain_sync_->stop();
         if (terrain_tasks_) terrain_tasks_->stop();
         if (rapid_warmup_.joinable()) { rapid_warmup_.request_stop(); rapid_warmup_.join(); }
         if (worker_.joinable()) { worker_.request_stop(); worker_.join(); }
         if (accuracy_writer_) accuracy_writer_->stop();
         if (reload_diagnostics_writer_.joinable()) reload_diagnostics_writer_.join();
+    }
+
+    bool wait_for_diagnostic_terrain() {
+        QElapsedTimer timer;
+        timer.start();
+        while (terrain_loading_ && timer.elapsed() < 5000) {
+            QApplication::processEvents(QEventLoop::AllEvents, 20);
+            if (terrain_loading_) Sleep(1);
+        }
+        return !terrain_loading_;
     }
 
     bool export_snapshot(const QString& mode, const QString& path) {
@@ -812,7 +824,13 @@ public:
             const bool written = receipt.open(QIODevice::WriteOnly) && receipt.write(bytes) == bytes.size() && receipt.commit();
             return rendered && written;
         }
-        if (mode != QStringLiteral("ui") && mode != QStringLiteral("first-start") && mode != QStringLiteral("standalone") &&
+        const auto snapshot_map = wardogs::game_map_from_key(mode.toStdWString());
+        if (wardogs::game_map_has_terrain(snapshot_map)) {
+            if (!vehicle_mode_) toggle_mode();
+            terrain_selector_->setCurrentIndex(terrain_selector_->findData(static_cast<int>(snapshot_map)));
+            if (!wait_for_diagnostic_terrain()) return false;
+        } else if (mode != QStringLiteral("ui") && mode != QStringLiteral("terrain-sync") &&
+            mode != QStringLiteral("terrain-retry") && mode != QStringLiteral("first-start") && mode != QStringLiteral("standalone") &&
             mode != QStringLiteral("settings") && mode != QStringLiteral("recognition") &&
             mode != QStringLiteral("recognition-bottom") && mode != QStringLiteral("tutorial-bottom") &&
             mode != QStringLiteral("tutorial-keys") && mode != QStringLiteral("tutorial-help") &&
@@ -875,6 +893,12 @@ public:
             }
             if (mode == QStringLiteral("planning-details"))
                 if (auto* details = dialog->findChild<QToolButton*>(QStringLiteral("planningResultDetails"))) details->setChecked(true);
+        }
+        else if (mode == QStringLiteral("terrain-sync") || mode == QStringLiteral("terrain-retry")) {
+            auto preview = std::make_unique<wardogs::TerrainProgressDialog>(this);
+            preview->update_progress({"zestafona", 3, 4, 3770000, 6413236, false});
+            if (mode == QStringLiteral("terrain-retry")) preview->show_failure({"ozeti", "sabatulo"});
+            dialog = std::move(preview);
         }
         else if (mode == QStringLiteral("folder")) {
             dialog = make_terrain_folder_dialog();
@@ -1161,6 +1185,9 @@ public:
             {QStringLiteral("language"), settings_.language == wardogs::UiLanguage::english ? QStringLiteral("en") : QStringLiteral("ru")},
             {QStringLiteral("mode"), mode}, {QStringLiteral("game_integration_enabled"), settings_.game_integration_enabled},
             {QStringLiteral("map_confirmed"), map_confirmed_},
+            {QStringLiteral("terrain_id"), terrain_ ? QString::fromStdString(terrain_->map_id()) : QString{}},
+            {QStringLiteral("terrain_embedded"), terrain_map_ && terrain_map_->embedded()},
+            {QStringLiteral("terrain_sample_ok"), terrain_ && terrain_->height_at({81.6, 81.6}).has_value()},
             {QStringLiteral("main_commands"), main_commands}, {QStringLiteral("pinned_context"), pinned_context},
             {QStringLiteral("pinned_locked"), pinned_window_ && pinned_window_->is_locked()},
             {QStringLiteral("pinned_always_on_top"), pinned_window_ && pinned_window_->always_on_top()},
@@ -2436,13 +2463,22 @@ public:
         check("map_change_fixture_has_an_unconfirmed_new_gun", pending_ocr_ && ocr_hold_ && base_capture_pending_);
         terrain_selector_->setCurrentIndex(terrain_selector_->findData(static_cast<int>(wardogs::GameMap::sabatulo)));
         finish_ocr(before_map_change);
-        check("changing_game_map_clears_coordinates_history_guidance_and_stale_impact", map_confirmed_ &&
+        check("changing_game_map_clears_coordinates_history_guidance_and_stale_impact", !map_confirmed_ &&
               !base_set_ && !target_ && history_.empty() && !continuous_calibration_ && !low_result_ && !high_result_ &&
               !copy_button_->isEnabled() && !pending_ocr_ && !ocr_hold_ && !base_capture_pending_);
-        check("sabatulo_is_a_separate_map_without_heights", current_game_map_ == wardogs::GameMap::sabatulo &&
-              settings_.last_game_map == current_game_map_ && !terrain_ && !terrain_map_ &&
-              terrain_selector_->currentText() == wardogs::i18n::text(QStringLiteral("Сабатуло / Sabatulo · высот нет")) &&
-              terrain_height({80, 80}) == 0.0);
+        check("sabatulo_checks_local_heights_before_confirmation", terrain_loading_ &&
+              current_game_map_ == wardogs::GameMap::sabatulo && !terrain_ && !terrain_map_ &&
+              terrain_selector_->currentText() == wardogs::i18n::text(QStringLiteral("Сабатуло / Sabatulo")));
+        const auto& catalog = wardogs::official_terrain_maps();
+        const auto sabatulo = std::find_if(catalog.begin(), catalog.end(),
+            [](const auto& spec) { return spec.map_id == "sabatulo"; });
+        const bool sabatulo_available = sabatulo != catalog.end() && !wardogs::discover_available_terrain_maps(
+            wardogs::default_terrain_directory(), wardogs::user_terrain_directory(), {*sabatulo}).installed.empty();
+        check("sabatulo_uses_verified_package_or_requires_import", sabatulo != catalog.end() && wait_for_diagnostic_terrain() &&
+              (sabatulo_available
+                ? map_confirmed_ && settings_.last_game_map == current_game_map_ && terrain_ && terrain_map_ &&
+                  terrain_->map_id() == "sabatulo" && terrain_height({81.6, 81.6}).has_value()
+                : !map_confirmed_ && !terrain_ && !terrain_map_ && !import_terrain_->isHidden()));
         terrain_selector_->setCurrentIndex(terrain_selector_->findData(static_cast<int>(wardogs::GameMap::training)));
         base_input_->setText(QStringLiteral("80 80")); manual_base();
         target_input_->setText(QStringLiteral("92 90")); manual_target();
@@ -3417,6 +3453,8 @@ private:
     bool ocr_hold_{};
     wardogs::TerrainDiscovery terrain_discovery_;
     std::unique_ptr<wardogs::TerrainTaskRunner> terrain_tasks_;
+    std::unique_ptr<wardogs::TerrainSyncController> terrain_sync_;
+    bool terrain_syncing_{};
     std::uint64_t terrain_generation_{};
     bool terrain_loading_{};
     bool terrain_importing_{};
@@ -4257,7 +4295,7 @@ private:
                 "<h2>Если не работает</h2><p>%4</p>"
                 "<h3>Координаты не прочитаны</h3><p>Покажите целиком X и Y, уберите перекрывающие подписи и повторите захват. Сомнительное чтение скрывает старую наводку до проверки.</p>"
                 "<h3>Захват возле курсора не помогает</h3><p>На карте: ПКМ у цели → Mark Coordinates → %1. Либо раскройте «Ввод вручную»: вставьте пару X/Y и нажмите Enter. Формат: <b>12.34 56.78</b>.</p>"
-                "<h3>Карта не подтверждается</h3><p>Подключите проверенные локальные пакеты через «Подключить карты высот…». Для стрельбища выберите режим без высот. Название карты программа сама не определяет.</p>"
+                "<h3>Карта не подтверждается</h3><p>Дождитесь загрузки карт. Если связь прервалась, нажмите «Повторить». Можно также импортировать локальный пакет высот. Выберите и подтвердите карту матча вручную.</p>"
                 "<h3>Карточка не видна поверх игры</h3><p>Попробуйте оконный режим без рамки. Возврат к расчёту: %2. Блокировка карточки снимается через %3.</p>"
                 "<h3>Как читать результат</h3><p>«До цели» — расстояние на карте. Азимут и MIL — значения для установки в игре. «По таблице ≈» — вторичная оценка дальности этой команды. Высоты SPH-2 и профиль земли приближённые; здания не проверяются. L81 использует игровую таблицу без высотной поправки.</p>"
                 "<p>После перемещения орудия задайте его позицию заново. Попадание записывайте до смены цели или траектории. Расчёт не отслеживает выстрел автоматически.</p>"))
@@ -4673,7 +4711,7 @@ private:
         import_terrain_ = new QPushButton(wardogs::i18n::text(QStringLiteral("Подключить карты высот…")));
         import_terrain_->setObjectName(QStringLiteral("importTerrain"));
         import_terrain_->setProperty("quiet", true);
-        import_terrain_->setToolTip(wardogs::i18n::text(QStringLiteral("Проверить и установить ранее полученные пакеты bakurani.wdt, ozeti.wdt и zestafona.wdt. Обновление программы сохраняет эти данные.")));
+        import_terrain_->setToolTip(wardogs::i18n::text(QStringLiteral("Выберите папку с одним или несколькими пакетами высот. Поддерживаются bakurani.wdt, ozeti.wdt, zestafona.wdt и sabatulo.wdt.")));
         terrain_summary_ = new QLabel;
         terrain_summary_->setObjectName(QStringLiteral("muted"));
         terrain_summary_->setWordWrap(true);
@@ -5043,7 +5081,7 @@ private:
         case wardogs::GameMap::bakurani: return wardogs::i18n::text(QStringLiteral("Бакурани / Bakurani"));
         case wardogs::GameMap::ozeti: return wardogs::i18n::text(QStringLiteral("Озети / Ozeti"));
         case wardogs::GameMap::zestafona: return wardogs::i18n::text(QStringLiteral("Зестафона / Zestafona"));
-        case wardogs::GameMap::sabatulo: return wardogs::i18n::text(QStringLiteral("Сабатуло / Sabatulo · высот нет"));
+        case wardogs::GameMap::sabatulo: return wardogs::i18n::text(QStringLiteral("Сабатуло / Sabatulo"));
         case wardogs::GameMap::training: return wardogs::i18n::text(QStringLiteral("Стрельбище · высот нет"));
         case wardogs::GameMap::other: return wardogs::i18n::text(QStringLiteral("Другая карта · высот нет"));
         }
@@ -5053,8 +5091,6 @@ private:
     static QString game_map_card_name(wardogs::GameMap map) {
         // The selector explains height availability; the mini card has its own
         // current height state and should name the map without duplicating it.
-        if (map == wardogs::GameMap::sabatulo)
-            return wardogs::i18n::text(QStringLiteral("Сабатуло / Sabatulo"));
         if (map == wardogs::GameMap::training)
             return wardogs::i18n::text(QStringLiteral("Стрельбище"));
         if (map == wardogs::GameMap::other)
@@ -5074,7 +5110,11 @@ private:
         confirm_map_->setEnabled(!terrain_loading_ && selected_game_map() != wardogs::GameMap::unselected);
         import_terrain_->setEnabled(!terrain_importing_);
         confirm_map_->setVisible(!map_confirmed_);
-        import_terrain_->setVisible(!map_confirmed_ && !terrain_loading_ && wardogs::game_map_has_terrain(selected_game_map()));
+        import_terrain_->setVisible(!map_confirmed_ && !terrain_loading_ && !terrain_syncing_ &&
+            wardogs::game_map_has_terrain(selected_game_map()) &&
+            std::none_of(terrain_discovery_.installed.begin(), terrain_discovery_.installed.end(), [&](const auto& map) {
+                return qtext(std::wstring{wardogs::game_map_key(selected_game_map())}) == QString::fromStdString(map.spec.map_id);
+            }));
         if (terrain_loading_) {
             terrain_summary_->setText(wardogs::i18n::text(QStringLiteral("Проверяю карту… Окно остаётся доступным.")));
             terrain_selector_->setToolTip(terrain_summary_->text());
@@ -5097,6 +5137,8 @@ private:
         auto text = game_map_name(current_game_map_) +
                     (vehicle_mode_ ? wardogs::i18n::text(QStringLiteral(" · высоты подключены для SPH-2"))
                                    : wardogs::i18n::text(QStringLiteral(" · L81 использует прежнюю таблицу без поправки высоты")));
+        if (current_game_map_ == wardogs::GameMap::sabatulo || terrain_map_->compact())
+            text += wardogs::i18n::text(QStringLiteral("\nСетка земли ≈ 8 м. Крыши и мосты не учитываются."));
         if (vehicle_mode_ && base_set_ && height_delta) {
             const auto base_height = terrain_->height_at(base_);
             if (base_height) text += wardogs::i18n::text(QStringLiteral("\nВысота по карте · орудие: %1 м")).arg(*base_height, 0, 'f', 1);
@@ -5114,7 +5156,8 @@ private:
         terrain_summary_->setToolTip(text);
         terrain_selector_->setToolTip(text);
         terrain_summary_->setText(vehicle_mode_
-            ? wardogs::i18n::text(QStringLiteral("Карта подтверждена · высоты подключены"))
+            ? (terrain_map_->embedded() ? wardogs::i18n::text(QStringLiteral("Карта подтверждена · высоты встроены"))
+                                       : wardogs::i18n::text(QStringLiteral("Карта подтверждена · высоты подключены")))
             : wardogs::i18n::text(QStringLiteral("Карта подтверждена · L81 без поправки высоты")));
     }
 
@@ -5264,8 +5307,24 @@ private:
                 if (self && !self->closing_) self->finish_terrain_task(result);
             }, Qt::QueuedConnection);
         });
-        if (!diagnostic_ && !terrain_tasks_->submit({0, wardogs::TerrainTaskKind::discovery, {}, std::nullopt}))
-            throw std::runtime_error("Не удалось начать фоновую проверку карт");
+        if (diagnostic_) return;
+        // A map selection can supersede an ordinary discovery request. Keep
+        // startup sync independent so it always checks all four maps.
+        terrain_sync_ = std::make_unique<wardogs::TerrainSyncController>(this, [this](auto result) {
+            if (closing_) return;
+            terrain_syncing_ = false;
+            terrain_discovery_ = std::move(result.available);
+            update_terrain_summary();
+            if (map_confirmed_ || terrain_loading_ || current_game_map_ != selected_game_map() ||
+                !wardogs::game_map_has_terrain(current_game_map_)) return;
+            const auto key = utf8(qtext(std::wstring{wardogs::game_map_key(current_game_map_)}));
+            if (std::any_of(terrain_discovery_.installed.begin(), terrain_discovery_.installed.end(),
+                    [&](const auto& map) { return map.spec.map_id == key; }))
+                on_terrain_changed();
+            else set_status(wardogs::i18n::text(QStringLiteral("Проверенные высоты выбранной карты недоступны")), true);
+        });
+        terrain_syncing_ = true;
+        terrain_sync_->start();
     }
 
     void finish_terrain_task(const wardogs::TerrainTaskRunner::Result& result) {
@@ -5312,6 +5371,11 @@ private:
         }
         terrain_loading_ = false;
         if (!result->error.empty() || !result->package || !result->map) {
+            if (terrain_syncing_) {
+                update_terrain_summary();
+                set_status(wardogs::i18n::text(QStringLiteral("Идёт обновление карт. Выбранная карта подключится автоматически.")));
+                return;
+            }
             enter_game_after_terrain_ = false;
             update_terrain_summary();
             terrain_summary_->setText(wardogs::i18n::text(QStringLiteral("Высоты выбранной карты недоступны. Подключите проверенные локальные данные; расчёт заблокирован.")));
@@ -8339,7 +8403,9 @@ int run_application(int argc, char* argv[]) {
                             QStringLiteral("reticle-ui"), QStringLiteral("selection-ui"),
                             QStringLiteral("recognition-hotkeys"), QStringLiteral("recognition-reticle"),
                             QStringLiteral("review-bottom-ui"), QStringLiteral("manual-bottom-ui"),
-                            QStringLiteral("folder-ui"), QStringLiteral("error-ui"),
+                            QStringLiteral("folder-ui"), QStringLiteral("error-ui"), QStringLiteral("sabatulo-ui"),
+                            QStringLiteral("bakurani-ui"), QStringLiteral("ozeti-ui"), QStringLiteral("zestafona-ui"),
+                            QStringLiteral("terrain-sync-ui"), QStringLiteral("terrain-retry-ui"),
                             QStringLiteral("planning-ui"), QStringLiteral("planning-positions-ui"),
                             QStringLiteral("planning-times-ui"), QStringLiteral("planning-profiles-ui"), QStringLiteral("planning-details-ui"),
                             QStringLiteral("fire-control-ui")}) {

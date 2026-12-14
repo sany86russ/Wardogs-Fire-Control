@@ -49,7 +49,8 @@ if ($Package -and (Test-Path $installDirectory)) {
 $commands = @(
     'call "{0}" -arch=x64 -host_arch=x64' -f $developerPrompt
     'chcp 65001 >nul'
-    '"{0}" -S "{1}" -B "{2}" -G Ninja -DCMAKE_MAKE_PROGRAM="{3}" -DCMAKE_BUILD_TYPE={4} -DCMAKE_PREFIX_PATH="{5}" -DCMAKE_AUTOGEN_PARALLEL=1' -f $cmake, $projectRoot, $buildDirectory, $ninja, $Configuration, $qtCmake
+    # Never inherit local embedded datasets from an earlier CMake configure.
+    '"{0}" -S "{1}" -B "{2}" -G Ninja -DCMAKE_MAKE_PROGRAM="{3}" -DCMAKE_BUILD_TYPE={4} -DCMAKE_PREFIX_PATH="{5}" -DCMAKE_AUTOGEN_PARALLEL=1 -DWARDOGS_TERRAIN_DIRECTORY:PATH=' -f $cmake, $projectRoot, $buildDirectory, $ninja, $Configuration, $qtCmake
     '"{0}" --build "{1}" --parallel {2}' -f $cmake, $buildDirectory, $ParallelJobs
 )
 if (-not $SkipTests) {

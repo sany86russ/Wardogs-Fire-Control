@@ -70,7 +70,7 @@ Hotkey and middle-button listener threads wait for messages; their existing two-
 
 Previous `.wdt` files came from Terrain3D in the unofficial Apollyon community project. Its legal notice at the time of review limits MIT to source code and excludes game materials; a visible CDN URL does not grant permission to download/package/redistribute resources. A separate CDN policy explicitly names Terrain3D, third-party desktop applications and build pipelines. [Upstream legal notice](https://github.com/apollyon-sys/wardogs-calculator/blob/main/docs/legal.md), [upstream CDN policy](https://github.com/apollyon-sys/wardogs-calculator/blob/main/docs/cdn.md), reviewed October 7, 2026.
 
-Hashes confirm data integrity, not usage rights. These materials are excluded from preparation of the new distributable package; no further downloads are performed. This audit does not delete retained source and diagnostic materials. The GUI calculates flat terrain or uses an acceptable local package for which the user has rights. The ballistic-core API accepts elevation correction, but the GUI currently has no separate manual elevation input for all calibration points. Approval for a game assistant and permission for terrain must be established separately.
+Hashes check integrity. No maps ship in the public archive. Automatic downloads request the project catalog on GitHub and numerical grids from Wardogs Zone. There are no calls to the Apollyon CDN. Game approval and redistribution permissions remain separate issues. See [map sources](../TERRAIN_DATA_NOTICE.md).
 
 ## Checks and remaining uncertainty
 

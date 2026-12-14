@@ -497,8 +497,8 @@ int run_settings_tests() {
     sabatulo.last_game_map = wardogs::GameMap::sabatulo;
     wardogs::save_settings_to(directory / L"sabatulo.ini", sabatulo);
     check(wardogs::load_settings_from(directory / L"sabatulo.ini").last_game_map == wardogs::GameMap::sabatulo &&
-              !wardogs::game_map_has_terrain(wardogs::GameMap::sabatulo),
-          "Sabatulo persists as a separate map without a terrain package");
+              wardogs::game_map_has_terrain(wardogs::GameMap::sabatulo),
+          "Sabatulo persists and requires its own verified terrain package");
     check(!loaded.automatic_chat_region && loaded.capture_region &&
               loaded.capture_region->monitor_size.cx == 2560 &&
               loaded.capture_region->monitor_size.cy == 1440,

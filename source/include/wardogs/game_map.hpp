@@ -29,7 +29,8 @@ constexpr GameMap game_map_from_key(std::wstring_view key) {
 }
 
 constexpr bool game_map_has_terrain(GameMap map) {
-    return map == GameMap::bakurani || map == GameMap::ozeti || map == GameMap::zestafona;
+    return map == GameMap::bakurani || map == GameMap::ozeti ||
+           map == GameMap::zestafona || map == GameMap::sabatulo;
 }
 
 }  // namespace wardogs

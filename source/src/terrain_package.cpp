@@ -1,4 +1,5 @@
 #include "wardogs/terrain_package.hpp"
+#include "wardogs/terrain_grid.hpp"
 
 #include <Windows.h>
 #include <bcrypt.h>
@@ -7,6 +8,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QCryptographicHash>
+#include <QFile>
 #include <QSaveFile>
 #include <QStandardPaths>
 
@@ -59,11 +61,11 @@ struct HashHandles {
 };
 
 template <typename Value>
-Value read_little(std::istream& stream) {
+Value read_little(QIODevice& stream) {
     static_assert(std::is_integral_v<Value>);
     std::array<unsigned char, sizeof(Value)> bytes{};
-    stream.read(reinterpret_cast<char*>(bytes.data()), bytes.size());
-    if (!stream) throw std::invalid_argument("Файл рельефа неожиданно закончился");
+    if (stream.read(reinterpret_cast<char*>(bytes.data()), sizeof(Value)) != sizeof(Value))
+        throw std::invalid_argument("Файл рельефа неожиданно закончился");
     std::make_unsigned_t<Value> result{};
     for (std::size_t index = 0; index < bytes.size(); ++index)
         result |= static_cast<std::make_unsigned_t<Value>>(bytes[index]) <<
@@ -71,10 +73,10 @@ Value read_little(std::istream& stream) {
     return std::bit_cast<Value>(result);
 }
 
-std::vector<char> read_exact(std::istream& stream, std::size_t size) {
+std::vector<char> read_exact(QIODevice& stream, std::size_t size) {
     std::vector<char> result(size);
-    stream.read(result.data(), static_cast<std::streamsize>(size));
-    if (!stream) throw std::invalid_argument("Файл рельефа неожиданно закончился");
+    if (stream.read(result.data(), static_cast<qint64>(size)) != static_cast<qint64>(size))
+        throw std::invalid_argument("Файл рельефа неожиданно закончился");
     return result;
 }
 
@@ -154,6 +156,10 @@ int json_integer(const QJsonObject& object, const char* key,
 
 }  // namespace
 
+void require_plain_terrain_path(const std::filesystem::path& path) {
+    require_plain_path(path);
+}
+
 struct TerrainPackage::Impl {
     using Key = std::pair<int, int>;
     struct Record {
@@ -168,7 +174,8 @@ struct TerrainPackage::Impl {
     };
 
     std::filesystem::path path;
-    std::ifstream stream;
+    QFile stream;
+    std::vector<std::uint16_t> grid;
     std::string map_id;
     std::map<Key, Record> index;
     std::map<Key, CachedChunk> cache;
@@ -183,11 +190,29 @@ struct TerrainPackage::Impl {
     double coverage_x_min{}, coverage_x_max{}, coverage_y_min{}, coverage_y_max{};
 
     explicit Impl(const std::filesystem::path& source, std::size_t cache_chunks)
-        : path(source), stream(source, std::ios::binary), cache_limit(cache_chunks) {
-        if (!stream) throw std::invalid_argument("Не удалось открыть файл рельефа");
+        : path(source), stream(QString::fromStdWString(source.generic_wstring())), cache_limit(cache_chunks) {
         if (cache_limit < 1 || cache_limit > 64)
             throw std::invalid_argument("Кэш рельефа должен содержать от 1 до 64 блоков");
-        const auto file_size = std::filesystem::file_size(path);
+        if (source.extension() == L".wdgrid") {
+            auto loaded = load_terrain_grid(source, true);
+            map_id = loaded.spec.id;
+            grid = std::move(loaded.codes);
+            // North America has an extra 32 m border outside the game map.
+            const double border = map_id == "zestafona" ? 0.32 : 0.0;
+            factor_x = grid_side / (163.2 + 2 * border);
+            factor_y = -factor_x;
+            global_quad_offset_x = border * factor_x - 0.5;
+            global_quad_offset_y = (163.2 + border) * factor_x - 0.5;
+            coverage_x_max = coverage_y_max = 163.2;
+            if (map_id == "ozeti") { coverage_x_max = 161.58; coverage_y_min = 1.62; }
+            height_base_decimeters = 4 * loaded.spec.minimum - 1;
+            height_step_meters = 0.25;
+            vertices_per_side = grid_side;
+            chunk_quads = grid_side - 1;
+            return;
+        }
+        if (!stream.open(QIODevice::ReadOnly)) throw std::invalid_argument("Не удалось открыть файл рельефа");
+        const auto file_size = static_cast<std::uint64_t>(stream.size());
         if (file_size < 16)
             throw std::invalid_argument("Файл рельефа обрезан");
         const auto magic = read_exact(stream, package_magic.size());
@@ -281,7 +306,7 @@ struct TerrainPackage::Impl {
             record.compressed_size = read_little<std::uint32_t>(stream);
             record.raw_size = read_little<std::uint32_t>(stream);
             record.checksum = read_little<std::uint32_t>(stream);
-            record.offset = static_cast<std::uint64_t>(stream.tellg());
+            record.offset = static_cast<std::uint64_t>(stream.pos());
             if (x < chunk_x_min || x > chunk_x_max || y < chunk_y_min ||
                 y > chunk_y_max || record.raw_size != expected_raw_size ||
                 record.compressed_size == 0 ||
@@ -291,10 +316,10 @@ struct TerrainPackage::Impl {
                 throw std::invalid_argument("Неверный размер, адрес или геометрия блока рельефа");
             if (!index.emplace(Key{x, y}, record).second)
                 throw std::invalid_argument("В рельефе есть повторяющиеся блоки");
-            stream.seekg(record.compressed_size, std::ios::cur);
-            if (!stream) throw std::invalid_argument("Данные блока рельефа обрезаны");
+            if (!stream.seek(static_cast<qint64>(record.offset + record.compressed_size)))
+                throw std::invalid_argument("Данные блока рельефа обрезаны");
         }
-        const auto indexed_end = static_cast<std::uint64_t>(stream.tellg());
+        const auto indexed_end = static_cast<std::uint64_t>(stream.pos());
         if (indexed_end != file_size)
             throw std::invalid_argument("Файл рельефа содержит лишние или обрезанные данные");
     }
@@ -307,8 +332,8 @@ struct TerrainPackage::Impl {
         const auto found = index.find(key);
         if (found == index.end()) throw std::invalid_argument("Нужный блок рельефа отсутствует");
         const auto& record = found->second;
-        stream.clear();
-        stream.seekg(static_cast<std::streamoff>(record.offset));
+        if (!stream.seek(static_cast<qint64>(record.offset)))
+            throw std::invalid_argument("Данные блока рельефа обрезаны");
         const auto compressed = read_exact(stream, record.compressed_size);
         std::vector<std::uint16_t> values(record.raw_size / sizeof(std::uint16_t));
         const std::size_t decoded = ZSTD_decompress(
@@ -377,7 +402,7 @@ std::optional<double> TerrainPackage::height_at(Point point) {
                                       static_cast<double>(value.chunk_quads));
     const double local_y = std::clamp(quad_y - chunk_y * value.chunk_quads, 0.0,
                                       static_cast<double>(value.chunk_quads));
-    const auto& heights = value.chunk({chunk_x, chunk_y});
+    const auto& heights = value.grid.empty() ? value.chunk({chunk_x, chunk_y}) : value.grid;
     const int maximum_vertex = value.vertices_per_side - 1;
     const int x0 = std::min(maximum_vertex, static_cast<int>(std::floor(local_x)));
     const int y0 = std::min(maximum_vertex, static_cast<int>(std::floor(local_y)));
@@ -389,6 +414,9 @@ std::optional<double> TerrainPackage::height_at(Point point) {
         return static_cast<double>(heights[static_cast<std::size_t>(
             y * value.vertices_per_side + x)]);
     };
+    if (!value.grid.empty() && (!at(x0, y0) || (fx > 0 && !at(x1, y0)) ||
+        (fy > 0 && !at(x0, y1)) || (fx > 0 && fy > 0 && !at(x1, y1))))
+        return std::nullopt;
     const double top = at(x0, y0) * (1 - fx) + at(x1, y0) * fx;
     const double bottom = at(x0, y1) * (1 - fx) + at(x1, y1) * fx;
     const double quantized = std::clamp(top * (1 - fy) + bottom * fy, 0.0, 65535.0);
@@ -460,19 +488,19 @@ std::filesystem::path user_terrain_directory() {
 
 const std::vector<TerrainMapSpec>& official_terrain_maps() {
     static const std::vector<TerrainMapSpec> maps{
-        {"bakurani", L"Bakurani", L"bakurani.wdt",
-         "9c79af2f69df5023f6e2e944329ae80981432e7115832ae801da067bd79bfdde"},
-        {"ozeti", L"Ozeti", L"ozeti.wdt",
-         "f636225e89ffe19111da58466d4db60e4ccff285c3cfa11d8c30b959f544c400"},
-        {"zestafona", L"Zestafona", L"zestafona.wdt",
-         "e60f95a6e23791164342fe51b465ac04238f338f1f4293aef664b61513ecc048"},
+        {"bakurani", L"Bakurani", L"bakurani.wdt", WARDOGS_BAKURANI_SHA256, 1},
+        {"ozeti", L"Ozeti", L"ozeti.wdt", WARDOGS_OZETI_SHA256, 1},
+        {"zestafona", L"Zestafona", L"zestafona.wdt", WARDOGS_ZESTAFONA_SHA256, 1},
+        {"sabatulo", L"Sabatulo", L"sabatulo.wdt", WARDOGS_SABATULO_SHA256, 1},
     };
     return maps;
 }
 
-TerrainDiscovery discover_terrain_maps(const std::filesystem::path& directory,
-                                        const std::vector<TerrainMapSpec>& specs) {
+static TerrainDiscovery scan_terrain_maps(const std::filesystem::path& directory,
+                                          const std::vector<TerrainMapSpec>& specs,
+                                          bool importing) {
     TerrainDiscovery result;
+    std::vector<std::wstring> missing;
     for (const auto& spec : specs) {
         const auto path = directory / spec.filename;
         try {
@@ -485,7 +513,8 @@ TerrainDiscovery discover_terrain_maps(const std::filesystem::path& directory,
                 throw std::invalid_argument("Некорректное описание пакета рельефа");
             require_plain_path(path);
             if (!std::filesystem::is_regular_file(path)) {
-                result.problems.push_back(spec.display_name + L": не установлен");
+                auto& messages = importing && !std::filesystem::exists(path) ? missing : result.problems;
+                messages.push_back(spec.display_name + L": не установлен");
                 continue;
             }
             if (std::filesystem::file_size(path) > maximum_recognized_package_bytes)
@@ -501,7 +530,15 @@ TerrainDiscovery discover_terrain_maps(const std::filesystem::path& directory,
                                       widen(error.what()) + L")");
         }
     }
+    // A folder may contain just one add-on or the older three-map set.
+    // Still report an empty folder, blocked paths and all invalid packages.
+    if (result.installed.empty() && result.problems.empty()) result.problems = std::move(missing);
     return result;
+}
+
+TerrainDiscovery discover_terrain_maps(const std::filesystem::path& directory,
+                                        const std::vector<TerrainMapSpec>& specs) {
+    return scan_terrain_maps(directory, specs, false);
 }
 
 TerrainDiscovery discover_available_terrain_maps(
@@ -510,6 +547,47 @@ TerrainDiscovery discover_available_terrain_maps(
     const std::vector<TerrainMapSpec>& specs) {
     TerrainDiscovery result;
     for (const auto& spec : specs) {
+        std::optional<InstalledTerrainMap> cached;
+        if (spec.revision > 0) {
+            try {
+                const auto path = grid_cache_path(local_directory, spec.map_id);
+                if (std::filesystem::exists(path)) {
+                    const auto grid = load_terrain_grid(path, false);
+                    auto grid_spec = spec;
+                    grid_spec.sha256 = grid.spec.sha256;
+                    grid_spec.filename = path.filename();
+                    grid_spec.revision = grid.spec.revision;
+                    if (grid_spec.revision >= spec.revision)
+                        cached = InstalledTerrainMap{grid_spec, path};
+                }
+            } catch (const std::exception& error) {
+                result.problems.push_back(spec.display_name + L": " + widen(error.what()));
+            }
+        }
+        if (cached && cached->spec.revision > spec.revision) {
+            result.installed.push_back(*cached);
+            continue;
+        }
+        if (!spec.filename.empty() && !spec.filename.has_parent_path() && !spec.filename.is_absolute()) {
+            const auto name = QStringLiteral(":/terrain/") + QString::fromStdWString(spec.filename.native());
+            QFile resource(name);
+            if (resource.exists()) {
+                try {
+                    QCryptographicHash sha(QCryptographicHash::Sha256);
+                    if (!resource.open(QIODevice::ReadOnly) || resource.size() <= 0 ||
+                        resource.size() > static_cast<qint64>(maximum_recognized_package_bytes) ||
+                        !sha.addData(&resource) || sha.result().toHex().toStdString() != spec.sha256)
+                        throw std::invalid_argument("Контрольная сумма SHA-256 не совпадает");
+                    const std::filesystem::path path{name.toStdWString()};
+                    if (TerrainPackage(path).map_id() != spec.map_id)
+                        throw std::invalid_argument("Название карты не совпадает");
+                    result.installed.push_back({spec, path});
+                    continue;
+                } catch (const std::exception& error) {
+                    result.problems.push_back(spec.display_name + L": " + widen(error.what()));
+                }
+            }
+        }
         std::error_code application_path_error;
         const bool application_present = std::filesystem::exists(
             application_directory / spec.filename, application_path_error);
@@ -529,6 +607,10 @@ TerrainDiscovery discover_available_terrain_maps(
                                        application.problems.end());
             continue;
         }
+        if (cached) {
+            result.installed.push_back(*cached);
+            continue;
+        }
         result.problems.insert(result.problems.end(), local.problems.begin(), local.problems.end());
         if (application_present || application_path_error)
             result.problems.insert(result.problems.end(), application.problems.begin(),
@@ -541,7 +623,7 @@ TerrainDiscovery install_terrain_maps(const std::filesystem::path& source_direct
                                       const std::filesystem::path& destination_directory,
                                       const std::vector<TerrainMapSpec>& specs) {
     TerrainDiscovery result;
-    const auto source = discover_terrain_maps(source_directory, specs);
+    const auto source = scan_terrain_maps(source_directory, specs, true);
     result.problems = source.problems;
     for (const auto& installed : source.installed) {
         try {

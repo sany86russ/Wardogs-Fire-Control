@@ -35,11 +35,14 @@ struct TerrainMapSpec {
     std::wstring display_name;
     std::filesystem::path filename;
     std::string sha256;
+    int revision{};
 };
 
 struct InstalledTerrainMap {
     TerrainMapSpec spec;
     std::filesystem::path path;
+    [[nodiscard]] bool embedded() const { return path.generic_wstring().starts_with(L":/"); }
+    [[nodiscard]] bool compact() const { return path.extension() == L".wdgrid"; }
 };
 
 struct TerrainDiscovery {
