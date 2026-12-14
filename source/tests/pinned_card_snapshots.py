@@ -135,10 +135,12 @@ def verify_snapshot(path, language, scale, mode):
               'Exactly one available command must be selected in the native ready fixture')
 
     if popup:
-        for name in ('pinnedLockButton', 'ghostReticleToggle', 'pinnedReturnButton', 'pinnedTopmostButton'):
+        for name in ('pinnedGhostRow', 'ghostReticleToggle', 'ghostReticleOpacitySlider'):
+            named(name, count=0)
+        for name in ('pinnedLockButton', 'pinnedReturnButton', 'pinnedTopmostButton'):
             for widget in named(name):
                 widget_surface(name, widget, button=True)
-        for name in ('pinnedOpacitySlider', 'ghostReticleOpacitySlider', 'pinnedUnlockHotkey'):
+        for name in ('pinnedOpacitySlider', 'pinnedUnlockHotkey'):
             for widget in named(name):
                 widget_surface(name, widget)
         editors = named('qt_keysequenceedit_lineedit')
@@ -191,7 +193,7 @@ def verify_snapshot(path, language, scale, mode):
         hints = named('pinnedInteractionHint')
         for widget in hints:
             widget_surface('pinnedInteractionHint', widget, label=True, text=True)
-        rows = (('ghost controls', named('pinnedGhostRow')),
+        rows = (('card opacity', named('pinnedOpacitySlider')),
                 ('unlock caption', unlock_labels), ('unlock editor', parents),
                 ('interaction hint', hints), ('return button', named('pinnedReturnButton')))
         for (first_name, first), (next_name, following) in zip(rows, rows[1:]):

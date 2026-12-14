@@ -881,6 +881,18 @@ int main(int argc, char* argv[]) {
         QStringLiteral("adjustGhostReticle"));
     auto* preset = settings_dialog.findChild<QComboBox*>(
         QStringLiteral("ghostReticlePreset"));
+    auto* opacity = settings_dialog.findChild<QSpinBox*>(QStringLiteral("ghostReticleOpacity"));
+    check(opacity && opacity->isVisible() && opacity->minimum() == 20 &&
+              opacity->maximum() == 100 && opacity->value() == crowded_settings.ghost_reticle.opacity_percent,
+          "the separate reticle page owns its saved opacity");
+    auto* settings_slider = settings_dialog.findChild<QSlider*>(QStringLiteral("ghostReticleOpacitySlider"));
+    if (opacity) opacity->setValue(61);
+    check(settings_slider && settings_slider->isVisible() && settings_slider->value() == 61,
+          "the slider tracks typed reticle opacity on the settings page");
+    if (settings_slider) settings_slider->setValue(58);
+    check(settings_dialog.settings().ghost_reticle.opacity_percent == 58 &&
+              settings_dialog.settings().pinned_card.opacity_percent == crowded_settings.pinned_card.opacity_percent,
+          "editing reticle opacity does not affect the mini card");
     check(manual_adjust && manual_adjust->text() == QStringLiteral("Настроить размер на экране"),
           "the size button clearly distinguishes manual adjustment");
     check(manual_adjust && manual_adjust->isVisible() && preset && preset->isVisible() &&
@@ -972,7 +984,10 @@ int main(int argc, char* argv[]) {
         check(rendered_ghost() != precise_render,
               "changing the commanded MIL by one moves the ghost ruler rather than retaining stale pixels");
     }
+    ghost.set_mortar_solution(215.04, 500.4);
+    const auto unrounded_mortar = rendered_ghost();
     ghost.set_mortar_solution(215.0, 500.0);
+    check(unrounded_mortar == rendered_ghost(), "L81 overlay and card use the same displayed values");
     QImage mortar_render(ghost.size(), QImage::Format_ARGB32_Premultiplied);
     mortar_render.fill(Qt::transparent);
     ghost.render(&mortar_render);
@@ -1285,7 +1300,7 @@ int main(int argc, char* argv[]) {
     check(workflow_status && !workflow_status->isHidden() && workflow_status->text() == ready_message &&
               workflow_status->toolTip() == ready_message && workflow_card.width() == plain_card_size.width() &&
               workflow_card.height() > plain_card_size.height() && workflow_mil &&
-              workflow_mil->text() == QStringLiteral("Наводка: 500 mil") && workflow_mil->styleSheet() == plain_mil_style,
+              workflow_mil->text() == QStringLiteral("500 mil") && workflow_mil->styleSheet() == plain_mil_style,
           "a visible workflow hint adds its own space without changing result values or font scaling");
     const QString failure_message = QStringLiteral("Координаты не прочитаны: <повторите отметку>");
     workflow_card.set_workflow_status(failure_message);
@@ -1312,12 +1327,6 @@ int main(int argc, char* argv[]) {
             saved_unlock_hotkey = preferences.unlock_hotkey;
             return true;
         });
-    bool ghost_enabled = false;
-    int ghost_opacity = 0;
-    pinned.configure_ghost_controls(
-        false, 74,
-        [&ghost_enabled](bool enabled) { ghost_enabled = enabled; },
-        [&ghost_opacity](int opacity) { ghost_opacity = opacity; });
     check(pinned.is_locked(), "pinned card restores its locked state");
     check(pinned.opacity_percent() == 67,
           "pinned card restores its opacity setting");
@@ -1334,7 +1343,7 @@ int main(int argc, char* argv[]) {
     const auto* pinned_mortar_mil = pinned.findChild<QLabel*>(
         QStringLiteral("pinnedMortarMil"));
     check(pinned_mortar_mil &&
-              pinned_mortar_mil->text() == QStringLiteral("Наводка: 500 mil") &&
+              pinned_mortar_mil->text() == QStringLiteral("500 mil") &&
               pinned_mortar_mil->accessibleName().contains(QStringLiteral("Наводка L81")) &&
               pinned_mortar_mil->toolTip().contains(QStringLiteral("не расстояние в милях")),
           "pinned mortar card clearly labels the angular sight scale instead of distance miles");
@@ -1442,17 +1451,17 @@ int main(int argc, char* argv[]) {
         QStringLiteral("ghostReticleToggle"));
     auto* ghost_slider = pinned.findChild<QSlider*>(
         QStringLiteral("ghostReticleOpacitySlider"));
-    check(menu && lock_button && opacity_slider && ghost_row && unlock_label &&
-              ghost_button && ghost_slider && unlock_hotkey && interaction_hint && return_button,
-          "right click exposes card, ghost-reticle, and unlock controls");
+    check(menu && lock_button && opacity_slider && unlock_label && unlock_hotkey &&
+              interaction_hint && return_button && !ghost_row && !ghost_button && !ghost_slider,
+          "card controls never expose the separate reticle or its opacity");
     const auto separated = [menu](const QWidget* first, const QWidget* second) {
         if (!menu || !first || !second) return false;
         return first->mapTo(menu, QPoint{}).y() + first->height() + 4 <=
             second->mapTo(menu, QPoint{}).y();
     };
-    check(separated(ghost_row, unlock_label) && separated(unlock_label, unlock_hotkey) &&
+    check(separated(opacity_slider, unlock_label) && separated(unlock_label, unlock_hotkey) &&
               separated(unlock_hotkey, interaction_hint) && separated(interaction_hint, return_button),
-          "ghost, unlock label, actual editor, interaction hint and return have separate readable rows");
+          "opacity, unlock controls, interaction hint and return have separate readable rows");
     check(menu && qobject_cast<QMenu*>(menu) == nullptr &&
               menu->windowType() == Qt::Popup,
           "side controls use the same translucent QWidget approach as the card");
@@ -1461,24 +1470,9 @@ int main(int argc, char* argv[]) {
     check(opacity_slider && opacity_slider->minimum() == 35 &&
               opacity_slider->maximum() == 100,
           "opacity slider keeps the card between 35 and 100 percent visible");
-    check(ghost_slider && ghost_slider->minimum() == 20 &&
-              ghost_slider->maximum() == 100 && ghost_slider->value() == 74,
-          "the middle row has an independent ghost-reticle opacity slider");
-    check(lock_button && ghost_button &&
-              lock_button->property("pinnedMenuButton").toBool() &&
-              ghost_button->property("pinnedMenuButton").toBool() &&
-              opacity_slider->property("pinnedMenuSlider").toBool() &&
-              ghost_slider->property("pinnedMenuSlider").toBool(),
-          "both side-menu rows share the same button and slider styling hooks");
-    if (ghost_button) {
-        ghost_button->setChecked(true);
-        check(ghost_enabled, "the middle-row icon toggles the ghost reticle");
-    }
-    if (ghost_slider) {
-        ghost_slider->setValue(58);
-        check(ghost_opacity == 58,
-              "the middle-row slider changes only ghost-reticle opacity");
-    }
+    check(lock_button && opacity_slider && lock_button->property("pinnedMenuButton").toBool() &&
+              opacity_slider->property("pinnedMenuSlider").toBool(),
+          "card controls retain their button and slider styling hooks");
     check(unlock_hotkey &&
               unlock_hotkey->keySequence().toString(QKeySequence::PortableText) ==
                   QStringLiteral("Ctrl+Alt+Q"),

@@ -73,9 +73,9 @@ VehicleSolutionWidget::VehicleSolutionWidget(wardogs::Arc arc, bool compact,
     setProperty("unavailable", false);
     setProperty("compact", compact_);
     auto* layout = new QHBoxLayout(this);
-    layout->setContentsMargins(compact_ ? 8 : 12, compact_ ? 5 : 9,
-                               compact_ ? 8 : 12, compact_ ? 6 : 10);
-    layout->setSpacing(compact_ ? 6 : 14);
+    layout->setContentsMargins(compact_ ? 7 : 12, compact_ ? 3 : 8,
+                               compact_ ? 7 : 12, compact_ ? 3 : 8);
+    layout->setSpacing(compact_ ? 5 : 12);
     trajectory_ = new QLabel;
     trajectory_->setObjectName(QStringLiteral("solutionArc"));
     trajectory_->setTextFormat(Qt::PlainText);
@@ -254,23 +254,25 @@ void VehicleSolutionWidget::copy_from(const VehicleSolutionWidget& source) {
 void VehicleSolutionWidget::set_compact_scale(double scale) {
     if (!compact_) return;
     compact_scale_ = scale;
-    const int label_size = std::clamp(qRound(10 * scale), 8, 12);
+    const int label_size = std::clamp(qRound(11 * scale), 10, 13);
     update_style(trajectory_, QStringLiteral("color:%1;font-family:'Segoe UI';font-size:%2px;font-weight:%3;")
         .arg(selected_ ? QStringLiteral("#63d8c5") : QStringLiteral("#94a3b8"))
         .arg(label_size).arg(selected_ ? 700 : 400));
     const auto name = arc_ == wardogs::Arc::low
         ? wardogs::i18n::text(QStringLiteral("Настильная")) : wardogs::i18n::text(QStringLiteral("Навесная"));
     const int name_width = QFontMetrics(trajectory_->font()).horizontalAdvance(name);
-    trajectory_->setFixedWidth(std::max(std::clamp(qRound(82 * scale), 62, 99), name_width));
+    trajectory_->setFixedWidth(std::max(std::clamp(qRound(75 * scale), 62, 99), name_width + 1));
     const int size = std::max(16, qRound(20 * scale));
     const int distance_size = distance_is_target_ ? size : std::max(16, size - 1);
-    update_style(distance_, QStringLiteral("color:#dce6f4;font-family:'Segoe UI';font-size:%1px;").arg(distance_size));
+    update_style(distance_, QStringLiteral("color:%1;font-family:'Segoe UI';font-size:%2px;font-weight:600;")
+        .arg(selected_ ? QStringLiteral("#f6c478") : QStringLiteral("#c1cede")).arg(distance_size));
     update_style(table_distance_, QStringLiteral("color:#94a3b8;font-family:'Segoe UI';font-size:%1px;").arg(std::max(13, size - 4)));
     for (auto* caption : findChildren<QLabel*>(QStringLiteral("solutionMetricCaption")))
         update_style(caption, QStringLiteral("color:#b5c5dc;font-size:%1px;font-weight:600;").arg(std::clamp(qRound(10 * scale), 10, 12)));
-    update_style(bearing_, QStringLiteral("color:#e8eef7;font-family:'Segoe UI';font-size:%1px;font-weight:600;").arg(size));
+    update_style(bearing_, QStringLiteral("color:%1;font-family:'Segoe UI';font-size:%2px;font-weight:600;")
+        .arg(selected_ ? QStringLiteral("#75e5d0") : QStringLiteral("#c1cede")).arg(size));
     const auto color = unavailable() ? QStringLiteral("#ff9d9d")
-                                     : QStringLiteral("#e8eef7");
+                       : selected_ ? QStringLiteral("#ffffff") : QStringLiteral("#c1cede");
     update_style(mil_,
         QStringLiteral("color:%1;font-family:'Segoe UI';font-size:%2px;font-weight:700;").arg(color).arg(size));
     refresh_metric_minimums();
@@ -308,7 +310,9 @@ bool VehicleSolutionWidget::unavailable() const {
 bool VehicleSolutionWidget::selected() const { return selected_; }
 
 void VehicleSolutionWidget::set_selected(bool selected) {
-    selected_ = selected && solution_ready_ && !unavailable();
+    const bool next = selected && solution_ready_ && !unavailable();
+    if (selected_ == next) return;
+    selected_ = next;
     update_trajectory_label();
 }
 
@@ -320,7 +324,12 @@ void VehicleSolutionWidget::update_trajectory_label() {
         : selected_ ? wardogs::i18n::text(QStringLiteral("выбрана")) : wardogs::i18n::text(QStringLiteral("доступна"));
     trajectory_->setText((selected_ ? compact_ ? QStringLiteral("✓\n") : QStringLiteral("✓ ")
                                   : QString{}) + name);
-    setProperty("selected", selected_);
+    if (property("selected").toBool() != selected_) {
+        setProperty("selected", selected_);
+        style()->unpolish(this);
+        style()->polish(this);
+        update();
+    }
     const auto description = wardogs::i18n::text(QStringLiteral("%1 траектория: %2"))
         .arg(name, state);
     setAccessibleName(description);
@@ -341,14 +350,12 @@ void VehicleSolutionWidget::set_unavailable_state(bool unavailable) {
     if (unavailable || !solution_ready_) selected_ = false;
     setProperty("unavailable", unavailable);
     mil_->setProperty("unavailable", unavailable);
-    if (compact_) {
-        set_compact_scale(compact_scale_);
-    } else {
+    if (!compact_) {
         mil_->setStyleSheet(unavailable
             ? QStringLiteral("color:#ff9d9d;font-size:17px;")
             : QStringLiteral("color:#e8eef7;font-size:25px;font-weight:700;"));
     }
     update_trajectory_label();
-    refresh_metric_minimums();
+    if (!compact_) refresh_metric_minimums();
     update();
 }
